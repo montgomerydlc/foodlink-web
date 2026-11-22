@@ -42,9 +42,15 @@ return [
         'is_production' => env('MIDTRANS_IS_PRODUCTION', true),
     ],
 
+    'cosmosin' => [
+        'api_key' => env('COSMOS_API_KEY', env('COSMOSHUB_API_KEY')),
+        'base_url' => env('COSMOS_BASE_URL', env('COSMOSHUB_BASE_URL', 'https://api.cosmosin.io/v1')),
+        'model' => env('COSMOS_DEFAULT_MODEL', 'deepseek-v4-flash'),
+    ],
+
     'cosmoshub' => [
-        'api_key' => env('COSMOSHUB_API_KEY'),
-        'base_url' => env('COSMOSHUB_BASE_URL', 'https://api.cosmoshub.tech/v1'),
+        'api_key' => env('COSMOS_API_KEY', env('COSMOSHUB_API_KEY')),
+        'base_url' => env('COSMOS_BASE_URL', env('COSMOSHUB_BASE_URL', 'https://api.cosmosin.io/v1')),
     ],
 
 ];

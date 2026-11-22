@@ -129,7 +129,7 @@ class AIChatController extends Controller
             'message' => 'required|string|max:1000',
             'session_id' => 'nullable|integer',
             'history' => 'nullable|array',
-            'model' => 'nullable|string|in:gemini-3.8-flash,claude-sonnet-5.5,deepseek-v4-pro,qwen-3.7-max'
+            'model' => 'nullable|string|in:deepseek-v4-flash,deepseek-v4-pro,deepseek-v4.1-flash,qwen4-max,gpt-5.6-sol'
         ]);
 
         $user = $this->getAuthenticatedUser();
@@ -164,14 +164,14 @@ class AIChatController extends Controller
             }
         }
 
-        $apiKey = config('services.cosmoshub.api_key', env('COSMOSHUB_API_KEY'));
-        $baseUrl = rtrim(config('services.cosmoshub.base_url', 'https://api.cosmoshub.tech/v1'), '/') . '/chat/completions';
+        $apiKey = config('services.cosmosin.api_key', config('services.cosmoshub.api_key', env('COSMOS_API_KEY', env('COSMOSHUB_API_KEY'))));
+        $baseUrl = rtrim(config('services.cosmosin.base_url', config('services.cosmoshub.base_url', env('COSMOS_BASE_URL', 'https://api.cosmosin.io/v1'))), '/') . '/chat/completions';
         
         if (empty($apiKey)) {
-            Log::error('CosmosHub API Key is not configured.');
+            Log::error('CosmosIn API Key is not configured.');
             return response()->json([
                 'success' => false,
-                'reply' => 'Maaf, konfigurasi API AI belum lengkap. Harap hubungi administrator.'
+                'reply' => 'Maaf, konfigurasi API AI belum lengkap (COSMOS_API_KEY belum diisi). Harap periksa file .env.'
             ], 500);
         }
 
@@ -275,15 +275,16 @@ Saat pengguna memberikan data resep/biaya makanan:
             ]);
         }
 
-        $allowedModels = ['gemini-3.8-flash', 'claude-sonnet-5.5', 'deepseek-v4-pro', 'qwen-3.7-max'];
-        $selectedModel = $request->input('model', 'gemini-3.8-flash');
+        $allowedModels = ['deepseek-v4-flash', 'deepseek-v4-pro', 'deepseek-v4.1-flash', 'qwen4-max', 'gpt-5.6-sol'];
+        $defaultModel = config('services.cosmosin.model', 'deepseek-v4-flash');
+        $selectedModel = $request->input('model', $defaultModel);
         if (!in_array($selectedModel, $allowedModels)) {
-            $selectedModel = 'gemini-3.8-flash';
+            $selectedModel = $defaultModel;
         }
 
-        // If guest, force gemini-3.8-flash
+        // If guest, force default model (deepseek-v4-flash)
         if (!$user) {
-            $selectedModel = 'gemini-3.8-flash';
+            $selectedModel = $defaultModel;
         }
 
         try {
@@ -292,8 +293,6 @@ Saat pengguna memberikan data resep/biaya makanan:
                 'messages' => $messages,
                 'temperature' => 0.5,
                 'max_tokens' => 1500,
-                'reasoning_effort' => 'low',
-                'chat_template_kwargs' => ['thinking' => false]
             ];
 
             // Tutup session PHP agar tidak terjadi session lock yang memperlambat request
@@ -301,19 +300,18 @@ Saat pengguna memberikan data resep/biaya makanan:
                 session_write_close();
             }
 
-            $response = Http::timeout(60)->withHeaders([
+            $headers = [
                 'Authorization' => 'Bearer ' . $apiKey,
                 'Content-Type' => 'application/json',
-            ])->post($baseUrl, $payload);
+            ];
 
-            // Fallback ke gemini-3.8-flash jika model non-default bermasalah di CosmosHub
-            if (!$response->successful() && $selectedModel !== 'gemini-3.8-flash') {
-                Log::warning("CosmosHub API failed for {$selectedModel}, attempting fallback to gemini-3.8-flash. Response: " . $response->body());
-                $payload['model'] = 'gemini-3.8-flash';
-                $response = Http::timeout(60)->withHeaders([
-                    'Authorization' => 'Bearer ' . $apiKey,
-                    'Content-Type' => 'application/json',
-                ])->post($baseUrl, $payload);
+            $response = Http::timeout(60)->withHeaders($headers)->post($baseUrl, $payload);
+
+            // Fallback ke model default jika model pilihan gagal (kecuali error auth 401 atau saldo 402)
+            if (!$response->successful() && $selectedModel !== $defaultModel && !in_array($response->status(), [401, 402])) {
+                Log::warning("CosmosIn API failed for {$selectedModel}, attempting fallback to {$defaultModel}. Response: " . $response->body());
+                $payload['model'] = $defaultModel;
+                $response = Http::timeout(60)->withHeaders($headers)->post($baseUrl, $payload);
             }
 
             if ($response->successful()) {
@@ -351,14 +349,34 @@ Saat pengguna memberikan data resep/biaya makanan:
                     ]
                 ]);
             } else {
-                Log::error('CosmosHub API Error: ' . $response->status() . ' - ' . $response->body());
+                $status = $response->status();
+                $errorData = $response->json();
+                $errorCode = $errorData['error']['code'] ?? '';
+                $errorMessage = $errorData['error']['message'] ?? '';
+
+                Log::error("CosmosIn API Error [Status {$status}] [Code {$errorCode}]: " . $response->body());
+
+                if ($status === 401 || $errorCode === 'invalid_api_key') {
+                    $userReply = 'API Key CosmosIn tidak valid atau kedaluwarsa. Silakan periksa atau buat API Key baru di dashboard https://cosmosin.io lalu perbarui COSMOS_API_KEY di file .env.';
+                } elseif ($status === 402 || $errorCode === 'insufficient_balance') {
+                    $userReply = 'Saldo akun CosmosIn tidak mencukupi untuk memproses permintaan ini. Silakan top-up saldo di https://cosmosin.io.';
+                } elseif ($status === 404 || $errorCode === 'model_not_found') {
+                    $userReply = "Model AI '{$selectedModel}' tidak ditemukan di katalog CosmosIn. Silakan pilih model lain.";
+                } elseif ($status === 429) {
+                    $userReply = 'Batas permintaan AI (rate limit) tercapai. Silakan coba beberapa saat lagi.';
+                } elseif ($status >= 500) {
+                    $userReply = 'Maaf, server AI sedang sibuk atau dalam pemeliharaan. Silakan coba beberapa saat lagi.';
+                } else {
+                    $userReply = !empty($errorMessage) ? 'Error AI: ' . $errorMessage : 'Maaf, sistem AI sedang sibuk. Silakan coba lagi nanti.';
+                }
+
                 return response()->json([
                     'success' => false,
-                    'reply' => 'Maaf, sistem AI sedang sibuk. Silakan coba lagi nanti.'
-                ], 500);
+                    'reply' => $userReply
+                ], $status >= 400 && $status < 600 ? $status : 500);
             }
         } catch (\Exception $e) {
-            Log::error('CosmosHub Exception: ' . $e->getMessage());
+            Log::error('CosmosIn Exception: ' . $e->getMessage());
             return response()->json([
                 'success' => false,
                 'reply' => 'Maaf, terjadi kesalahan atau koneksi timeout saat menghubungi server AI.'

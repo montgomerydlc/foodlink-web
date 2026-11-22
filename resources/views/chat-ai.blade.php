@@ -813,15 +813,16 @@
                             <i class="fas fa-bolt text-warning"></i>
                             <span>Pilih Model AI:</span>
                             <select id="modelSelect" class="form-select form-select-sm rounded-pill px-3 shadow-sm border-0" style="width: auto; font-size: 0.8rem; background-color: #f1f5f9;">
-                                <option value="gemini-3.8-flash" selected>Gemini 3.8 Flash (Pilihan Utama & Cepat)</option>
-                                <option value="claude-sonnet-5.5">Claude Sonnet 5.5 (Pintar & Analitis)</option>
-                                <option value="deepseek-v4-pro">DeepSeek V4 Pro (Logika & Kalkulasi)</option>
-                                <option value="qwen-3.7-max">Qwen 3.7 Max (Kreatif & Detail)</option>
+                                <option value="deepseek-v4-flash" selected>DeepSeek V4 Flash (Pilihan Utama & Cepat)</option>
+                                <option value="deepseek-v4-pro">DeepSeek V4 Pro (Penalaran & Kalkulasi)</option>
+                                <option value="deepseek-v4.1-flash">DeepSeek V4.1 Flash (Terbaru & Ringkas)</option>
+                                <option value="qwen4-max">Qwen 4 Max (Kreatif & Detail)</option>
+                                <option value="gpt-5.6-sol">GPT 5.6 Sol (Presisi & Analitis)</option>
                             </select>
                         </div>
                     @else
                         <div>
-                            <i class="fas fa-robot text-secondary"></i> Didukung oleh <strong>Gemini 3.8 Flash</strong>. 
+                            <i class="fas fa-robot text-secondary"></i> Didukung oleh <strong>DeepSeek V4 Flash</strong>. 
                             <a href="#" data-bs-toggle="modal" data-bs-target="#loginModal" class="text-success text-decoration-none fw-bold">Login atau daftar</a> untuk menyimpan riwayat dan akses model lainnya!
                         </div>
                     @endif
@@ -1083,7 +1084,7 @@
                 try {
                     // Get selected model if logged in
                     const modelSelect = document.getElementById('modelSelect');
-                    const selectedModel = modelSelect ? modelSelect.value : 'gemini-3.8-flash';
+                    const selectedModel = modelSelect ? modelSelect.value : 'deepseek-v4-flash';
 
                     const response = await fetch('/api/chat', {
                         method: 'POST',
