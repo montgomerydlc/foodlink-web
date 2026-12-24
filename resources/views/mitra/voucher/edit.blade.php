@@ -43,9 +43,10 @@
                     <label class="form-label fw-bold">Nilai Potongan</label>
                     <div class="input-group">
                         <span class="input-group-text" id="simbol_potongan">%</span>
-                        <input type="number" class="form-control @error('nilai_potongan') is-invalid @enderror" name="nilai_potongan" value="{{ old('nilai_potongan', (int)$voucher->nilai_potongan) }}" min="0" required>
+                        <input type="number" class="form-control @error('nilai_potongan') is-invalid @enderror" name="nilai_potongan" value="{{ old('nilai_potongan', $voucher->nilai_potongan) }}" min="0.01" step="any" required>
                         @error('nilai_potongan')<div class="invalid-feedback">{{ $message }}</div>@enderror
                     </div>
+                    <div class="form-text">Potongan ini ditanggung toko Anda dan mengurangi pendapatan dari pesanan.</div>
                 </div>
 
                 <div class="col-md-6 mb-3">
@@ -84,13 +85,13 @@
 
                 <div class="col-md-6 mb-3">
                     <label class="form-label fw-bold">Tanggal Mulai Berlaku</label>
-                    <input type="datetime-local" class="form-control @error('tanggal_mulai') is-invalid @enderror" name="tanggal_mulai" value="{{ old('tanggal_mulai', date('Y-m-d\TH:i', strtotime($voucher->tanggal_mulai))) }}" required>
+                    <input type="datetime-local" class="form-control @error('tanggal_mulai') is-invalid @enderror" name="tanggal_mulai" value="{{ old('tanggal_mulai', $voucher->tanggal_mulai->format('Y-m-d\TH:i')) }}" required>
                     @error('tanggal_mulai')<div class="invalid-feedback">{{ $message }}</div>@enderror
                 </div>
 
                 <div class="col-md-6 mb-3">
                     <label class="form-label fw-bold">Tanggal Kadaluarsa (Expired)</label>
-                    <input type="datetime-local" class="form-control @error('tanggal_selesai') is-invalid @enderror" name="tanggal_selesai" value="{{ old('tanggal_selesai', date('Y-m-d\TH:i', strtotime($voucher->tanggal_selesai))) }}" required>
+                    <input type="datetime-local" class="form-control @error('tanggal_selesai') is-invalid @enderror" name="tanggal_selesai" value="{{ old('tanggal_selesai', $voucher->tanggal_selesai->format('Y-m-d\TH:i')) }}" required>
                     @error('tanggal_selesai')<div class="invalid-feedback">{{ $message }}</div>@enderror
                 </div>
                 

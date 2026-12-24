@@ -16,11 +16,9 @@
                 <label for="status" class="form-label text-muted small fw-bold">Filter Status</label>
                 <select name="status" id="status" class="form-select border-0 bg-light">
                     <option value="">Semua Status</option>
-                    <option value="Pending" {{ request('status') == 'Pending' ? 'selected' : '' }}>Pending</option>
-                    <option value="Disetujui" {{ request('status') == 'Disetujui' ? 'selected' : '' }}>Disetujui</option>
-                    <option value="Ditolak" {{ request('status') == 'Ditolak' ? 'selected' : '' }}>Ditolak</option>
-                    <option value="Selesai" {{ request('status') == 'Selesai' ? 'selected' : '' }}>Selesai</option>
-                    <option value="Dibatalkan" {{ request('status') == 'Dibatalkan' ? 'selected' : '' }}>Dibatalkan</option>
+                    @foreach (\App\Models\Barter::STATUS as $status)
+                        <option value="{{ $status }}" @selected(request('status') === $status)>{{ $status }}</option>
+                    @endforeach
                 </select>
             </div>
             <div class="col-md-3">
@@ -41,7 +39,7 @@
             <table class="table table-hover align-middle mb-0">
                 <thead class="table-light">
                     <tr>
-                        <th class="ps-3 text-uppercase text-secondary" style="font-size: 0.75rem;">ID Tagihan</th>
+                        <th class="ps-3 text-uppercase text-secondary" style="font-size: 0.75rem;">ID Barter</th>
                         <th class="text-uppercase text-secondary" style="font-size: 0.75rem;">Aktor Pengaju</th>
                         <th class="text-uppercase text-secondary" style="font-size: 0.75rem;">Aktor Penerima</th>
                         <th class="text-uppercase text-secondary" style="font-size: 0.75rem;">Obyek Barter</th>
@@ -57,7 +55,7 @@
                             
                             <!-- Pengaju -->
                             <td>
-                                @if($b->tipe_barter == 'Mitra-User')
+                                @if($b->tipe_barter == 'User-Mitra')
                                     <span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle mb-1">User</span><br>
                                     <span class="fw-medium text-dark">{{ $b->pengajuUser->nama_lengkap ?? 'User Tdk Diketahui' }}</span>
                                 @else
@@ -95,10 +93,10 @@
                             <!-- Tipe & Status -->
                             <td>
                                 <div class="mb-1 text-muted small fw-medium">{{ $b->tipe_barter }}</div>
-                                @if($b->status_barter == 'Pending')
-                                    <span class="badge bg-warning text-dark px-2 py-1 rounded-pill">Pending</span>
-                                @elseif($b->status_barter == 'Disetujui')
-                                    <span class="badge bg-info text-dark px-2 py-1 rounded-pill">Disetujui</span>
+                                @if($b->status_barter == 'Diajukan')
+                                    <span class="badge bg-warning text-dark px-2 py-1 rounded-pill">Diajukan</span>
+                                @elseif($b->status_barter == 'Diterima')
+                                    <span class="badge bg-info text-dark px-2 py-1 rounded-pill">Diterima</span>
                                 @elseif($b->status_barter == 'Selesai')
                                     <span class="badge bg-success px-2 py-1 rounded-pill">Selesai</span>
                                 @elseif($b->status_barter == 'Ditolak')
@@ -110,7 +108,7 @@
 
                             <!-- Waktu -->
                             <td>
-                                <span class="d-block small text-dark fw-medium">{{ \Carbon\Carbon::parse($b->waktu_pengajuan)->format('d M Y') }}</span>
+                                <span class="d-block small text-dark fw-medium">{{ \Carbon\Carbon::parse($b->waktu_pengajuan)->translatedFormat('d M Y') }}</span>
                                 <span class="text-muted" style="font-size: 0.75rem;">{{ \Carbon\Carbon::parse($b->waktu_pengajuan)->format('H:i') }} WIB</span>
                             </td>
 

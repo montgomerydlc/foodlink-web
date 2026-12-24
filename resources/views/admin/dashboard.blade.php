@@ -13,7 +13,7 @@
         </div>
         <div class="d-none d-sm-inline-block mt-3 mt-sm-0">
             <span class="badge bg-white text-secondary border shadow-sm px-4 py-2 rounded-pill fw-medium text-dark" style="font-size: 0.85rem;">
-                <i class="bi bi-calendar3 me-2 text-primary"></i> {{ date('d F Y') }}
+                <i class="bi bi-calendar3 me-2 text-primary"></i> {{ now()->translatedFormat('d F Y') }}
             </span>
         </div>
     </div>

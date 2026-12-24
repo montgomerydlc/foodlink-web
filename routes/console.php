@@ -1,8 +1,7 @@
 <?php
 
-use Illuminate\Foundation\Inspiring;
-use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Schedule;
 
-Artisan::command('inspire', function () {
-    $this->comment(Inspiring::quote());
-})->purpose('Display an inspiring quote');
+// Untuk server biasa (perlu cron "php artisan schedule:run" setiap menit).
+// Di Vercel pekerjaan yang sama dipanggil lewat /api/cron/harian, lihat vercel.json.
+Schedule::command('foodlink:harian')->dailyAt('01:00');

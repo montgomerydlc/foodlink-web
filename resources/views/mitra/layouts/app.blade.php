@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="id">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -160,6 +160,7 @@
         /* CONTENT AREA */
         .content-wrapper {
             flex-grow: 1;
+            min-width: 0; /* Tabel lebar digulir di dalam kartunya, bukan mendorong seluruh halaman. */
             margin-left: var(--sidebar-width);
             display: flex;
             flex-direction: column;
@@ -306,6 +307,11 @@
                             </a>
                         </li>
                         <li class="nav-item">
+                            <a href="{{ route('mitra.ulasan.index') }}" class="nav-link {{ request()->routeIs('mitra.ulasan.*') ? 'active' : '' }}">
+                                <i class="fas fa-star"></i> Ulasan Pembeli
+                            </a>
+                        </li>
+                        <li class="nav-item">
                             <a href="{{ route('mitra.barter.index') }}" class="nav-link {{ request()->routeIs('mitra.barter.*') ? 'active' : '' }}">
                                 <i class="fas fa-exchange-alt"></i> Barter Market
                             </a>
@@ -323,14 +329,15 @@
                                 <i class="fas fa-history"></i> Riwayat Transaksi
                             </a>
                         </li>
-                        <div class="nav-section-header">Pengaturan Akun</div>
-
-                        <li class="nav-item">
-                            <a href="{{ route('mitra.profile.edit') }}" class="nav-link {{ request()->routeIs('mitra.profile.edit') ? 'active' : '' }}">
-                                <i class="fas fa-user-cog"></i> Edit Profil
-                            </a>
-                        </li>
                     @endif
+
+                    <div class="nav-section-header">Pengaturan Akun</div>
+
+                    <li class="nav-item">
+                        <a href="{{ route('mitra.profile.edit') }}" class="nav-link {{ request()->routeIs('mitra.profile.edit') ? 'active' : '' }}">
+                            <i class="fas fa-user-cog"></i> Edit Profil
+                        </a>
+                    </li>
                 @endauth
             </ul>
         </div>
@@ -424,6 +431,7 @@
     }
 </script>
 
+<script src="{{ asset('js/konfirmasi.js') }}"></script>
 <script src="{{ asset('js/page-transitions.js') }}"></script>
 
 @yield('scripts')

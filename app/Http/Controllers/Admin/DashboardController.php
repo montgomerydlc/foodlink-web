@@ -14,16 +14,8 @@ class DashboardController extends Controller
 {
     public function index()
     {
-        // Debug information
-        $admin = auth()->guard('admin')->user();
-        \Log::info('Admin accessing dashboard:', [
-            'admin_id' => $admin->admin_id,
-            'role' => $admin->role,
-            'name' => $admin->nama_lengkap
-        ]);
-
         // Ambil data untuk statistik
-        $jumlahUser = User::count();
+        $jumlahUser = User::where('status_akun', '!=', 'Dihapus')->count();
         $jumlahMitra = Mitra::count();
         $mitraPending = Mitra::where('status_verifikasi', 'Pending')->count();
 

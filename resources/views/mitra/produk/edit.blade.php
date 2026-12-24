@@ -22,6 +22,8 @@
         <form action="{{ route('mitra.produk.update', $produk->produk_id) }}" method="POST" enctype="multipart/form-data">
             @csrf
             @method('PUT')
+            {{-- Stok saat halaman ini dibuka, untuk mengetahui bila ada pesanan masuk selagi mengedit. --}}
+            <input type="hidden" name="stok_semula" value="{{ $produk->stok_tersisa }}">
 
             <div class="row">
                 {{-- Kolom Kiri: Detail Produk Dasar dan Harga --}}
@@ -100,7 +102,7 @@
                             <label for="stok_awal" class="form-label required">Stok Awal</label>
                             <input type="number" id="stok_awal" name="stok_awal"
                                 class="form-control @error('stok_awal') is-invalid @enderror"
-                                value="{{ old('stok_awal', $produk->stok_awal) }}" min="1" required>
+                                value="{{ old('stok_awal', $produk->stok_awal) }}" min="0" required>
                             @error('stok_awal')
                                 <div class="invalid-feedback">{{ $message }}</div>
                             @enderror
@@ -111,7 +113,7 @@
                             <label for="stok_tersisa" class="form-label required">Stok Tersisa</label>
                             <input type="number" id="stok_tersisa" name="stok_tersisa"
                                 class="form-control @error('stok_tersisa') is-invalid @enderror"
-                                value="{{ old('stok_tersisa', $produk->stok_tersisa) }}" min="0" max="{{ $produk->stok_awal }}" required>
+                                value="{{ old('stok_tersisa', $produk->stok_tersisa) }}" min="0" required>
                             <div class="form-text">Tidak boleh melebihi Stok Awal.</div>
                             @error('stok_tersisa')
                                 <div class="invalid-feedback">{{ $message }}</div>
@@ -195,7 +197,7 @@
                         <label for="foto_produk" class="form-label">Foto Produk (Kosongkan jika tidak ingin ganti)</label>
 
                         @if($produk->foto_produk)
-                            <img src="{{ str_starts_with($produk->foto_produk, 'data:image') ? $produk->foto_produk : Storage::url($produk->foto_produk) }}" alt="{{ $produk->nama_produk }}"
+                            <img src="{{ $produk->urlFoto() }}" alt="{{ $produk->nama_produk }}"
                                 class="img-thumbnail d-block mb-3" style="width: 120px; height: 120px; object-fit: cover;">
                         @else
                             <p class="text-muted small">(Belum ada foto)</p>
@@ -203,7 +205,7 @@
 
                         <input type="file" id="foto_produk" name="foto_produk"
                             class="form-control @error('foto_produk') is-invalid @enderror"
-                            accept="image/*">
+                            accept="image/jpeg,image/png">
                         @error('foto_produk')
                             <div class="invalid-feedback">{{ $message }}</div>
                         @enderror

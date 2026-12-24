@@ -2,14 +2,6 @@
 
 @section('title', 'Manajemen Pemasukan')
 
-@section('styles')
-    <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css">
-    <style>
-        .tab-content { padding-top: 1rem; }
-        .badge-lg { font-size: 0.9em; padding: 8px 12px; }
-    </style>
-@endsection
-
 @section('content')
 
     <div class="d-flex justify-content-between align-items-center mb-3">
@@ -19,13 +11,6 @@
         </a>
     </div>
 
-    {{-- Alert Success/Error --}}
-    @if (session('success'))
-        <div class="alert alert-success alert-dismissible fade show" role="alert">
-            <i class="fas fa-check-circle me-2"></i> {{ session('success') }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-    @endif
     @if ($errors->any())
         <div class="alert alert-danger alert-dismissible fade show" role="alert">
             <i class="fas fa-exclamation-triangle me-2"></i> <strong>Gagal!</strong>
@@ -38,6 +23,9 @@
         </div>
     @endif
 
+    {{-- Pindah halaman riwayat tidak boleh melempar kembali ke tab pertama. --}}
+    @php $bukaRiwayat = request()->has('hal_penarikan'); @endphp
+
     <div class="row">
         {{-- KOLOM KIRI: INFO SALDO & FORM TARIK --}}
         <div class="col-lg-5">
@@ -48,7 +36,7 @@
                 </div>
                 <div class="card-body text-center">
                     <p class="text-muted mb-1">Saldo Tersedia (Siap Ditarik)</p>
-                    <h1 class="display-5 fw-bold text-gray-800">{{ number_format($saldoSaatIni) }}</h1>
+                    <h1 class="display-5 fw-bold text-gray-800">{{ number_format($saldoSaatIni, 0, ',', '.') }}</h1>
                     <span class="badge bg-light text-dark border">IDR / Poin</span>
 
                     <hr class="my-4">
@@ -56,12 +44,17 @@
                     <div class="row text-start">
                         <div class="col-6 border-end">
                             <small class="text-muted d-block">Total Pemasukan (Bersih)</small>
-                            <strong class="text-success h5">+ {{ number_format($totalPemasukan) }}</strong>
+                            <strong class="text-success h5">+ {{ number_format($totalPemasukan, 0, ',', '.') }}</strong>
                         </div>
                         <div class="col-6 ps-4">
                             <small class="text-muted d-block">Total Telah Ditarik</small>
-                            <strong class="text-danger h5">- {{ number_format($totalDitarik) }}</strong>
+                            <strong class="text-danger h5">- {{ number_format($totalDitarik, 0, ',', '.') }}</strong>
                         </div>
+                    </div>
+
+                    <div class="alert alert-light border text-start small mt-4 mb-0">
+                        <strong>Titipan PPN: Rp {{ number_format($totalPpn, 0, ',', '.') }}</strong><br>
+                        PPN dari pembeli adalah titipan pajak, bukan pendapatan, jadi tidak termasuk saldo di atas dan perlu disetorkan.
                     </div>
                 </div>
             </div>
@@ -82,7 +75,7 @@
                                        max="{{ $saldoSaatIni }}" min="20000"
                                        placeholder="Min. 20.000" required>
                             </div>
-                            <div class="form-text text-end">Maksimal: {{ number_format($saldoSaatIni) }}</div>
+                            <div class="form-text text-end">Maksimal: {{ number_format($saldoSaatIni, 0, ',', '.') }}</div>
                         </div>
                         <div class="mb-4">
                             <label for="rekening_bank_id" class="form-label fw-bold">Ke Rekening</label>
@@ -116,12 +109,12 @@
                 <div class="card-header bg-white border-0 py-3">
                     <ul class="nav nav-tabs card-header-tabs" id="pemasukanTab" role="tablist">
                         <li class="nav-item" role="presentation">
-                            <button class="nav-link active fw-bold" id="rincian-tab" data-bs-toggle="tab" data-bs-target="#rincian-pemasukan-tab-pane" type="button" role="tab">
+                            <button class="nav-link {{ $bukaRiwayat ? '' : 'active' }} fw-bold" id="rincian-tab" data-bs-toggle="tab" data-bs-target="#rincian-pemasukan-tab-pane" type="button" role="tab">
                                 <i class="fas fa-list-ul me-2"></i>Rincian Mutasi
                             </button>
                         </li>
                         <li class="nav-item" role="presentation">
-                            <button class="nav-link fw-bold" id="riwayat-tab" data-bs-toggle="tab" data-bs-target="#riwayat-penarikan-tab-pane" type="button" role="tab">
+                            <button class="nav-link {{ $bukaRiwayat ? 'active' : '' }} fw-bold" id="riwayat-tab" data-bs-toggle="tab" data-bs-target="#riwayat-penarikan-tab-pane" type="button" role="tab">
                                 <i class="fas fa-history me-2"></i>Riwayat Penarikan
                             </button>
                         </li>
@@ -129,12 +122,12 @@
                 </div>
 
                 <div class="card-body">
-                    <div class="tab-content" id="pemasukanTabContent">
+                    <div class="tab-content pt-3" id="pemasukanTabContent">
 
                         {{-- TAB 1: RINCIAN PEMASUKAN --}}
-                        <div class="tab-pane fade show active" id="rincian-pemasukan-tab-pane" role="tabpanel" tabindex="0">
+                        <div class="tab-pane fade {{ $bukaRiwayat ? '' : 'show active' }}" id="rincian-pemasukan-tab-pane" role="tabpanel" tabindex="0">
                             <div class="table-responsive">
-                                <table class="table table-hover align-middle" id="rincianPemasukanTable" style="width:100%">
+                                <table class="table table-hover align-middle" style="width:100%">
                                     <thead class="table-light">
                                         <tr>
                                             <th>Tanggal</th>
@@ -144,15 +137,19 @@
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        @foreach ($rincianPemasukan as $log)
+                                        @forelse ($rincianPemasukan as $log)
                                             <tr>
-                                                <td class="small text-muted">{{ $log->created_at->format('d M Y, H:i') }}</td>
+                                                <td class="small text-muted">{{ $log->created_at->translatedFormat('d M Y, H:i') }}</td>
                                                 <td>
                                                     {{-- LOGIKA LABEL DINAMIS (Tanpa Hardcode Angka) --}}
                                                     @if($log->tipe == 'pajak_mitra')
                                                         <span class="badge bg-info text-dark">Potongan Mitra</span>
                                                     @elseif($log->tipe == 'biaya_layanan')
                                                         <span class="badge bg-primary">Biaya Layanan User</span>
+                                                    @elseif($log->tipe == 'ppn')
+                                                        <span class="badge bg-secondary">Titipan PPN</span>
+                                                    @elseif($log->tipe == 'pajak_penarikan_mitra')
+                                                        <span class="badge bg-info text-dark">Pajak Penarikan Mitra</span>
                                                     @elseif($log->tipe == 'penarikan_saldo')
                                                         <span class="badge bg-danger">Penarikan Dana</span>
                                                     @else
@@ -160,11 +157,11 @@
                                                     @endif
                                                 </td>
                                                 <td class="fw-bold {{ $log->jumlah < 0 ? 'text-danger' : 'text-success' }}">
-                                                    {{ $log->jumlah < 0 ? '-' : '+' }} {{ number_format(abs($log->jumlah)) }}
+                                                    {{ $log->jumlah < 0 ? '-' : '+' }} {{ number_format(abs($log->jumlah), 0, ',', '.') }}
                                                 </td>
                                                 <td class="small">
                                                     @if ($log->transaksi)
-                                                        <a href="#" class="text-decoration-none">#{{ $log->transaksi->kode_unik_pengambilan }}</a>
+                                                        <span>#{{ $log->transaksi->kode_unik_pengambilan }}</span>
                                                         <div class="text-muted x-small">User: {{ $log->transaksi->user->nama_lengkap ?? '-' }}</div>
                                                     @elseif ($log->penarikanDana)
                                                         <span class="text-muted">WD #{{ $log->penarikanDana->penarikan_id }}</span>
@@ -173,16 +170,19 @@
                                                     @endif
                                                 </td>
                                             </tr>
-                                        @endforeach
+                                        @empty
+                                            <tr><td colspan="4" class="text-center text-muted py-4">Belum ada mutasi.</td></tr>
+                                        @endforelse
                                     </tbody>
                                 </table>
                             </div>
+                            {{ $rincianPemasukan->links() }}
                         </div>
 
                         {{-- TAB 2: RIWAYAT PENARIKAN --}}
-                        <div class="tab-pane fade" id="riwayat-penarikan-tab-pane" role="tabpanel" tabindex="0">
+                        <div class="tab-pane fade {{ $bukaRiwayat ? 'show active' : '' }}" id="riwayat-penarikan-tab-pane" role="tabpanel" tabindex="0">
                             <div class="table-responsive">
-                                <table class="table table-hover align-middle" id="riwayatPenarikanTable" style="width:100%">
+                                <table class="table table-hover align-middle" style="width:100%">
                                     <thead class="table-light">
                                         <tr>
                                             <th>Tanggal</th>
@@ -192,10 +192,10 @@
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        @foreach ($riwayatPenarikan as $penarikan)
+                                        @forelse ($riwayatPenarikan as $penarikan)
                                             <tr>
-                                                <td>{{ $penarikan->created_at->format('d M Y') }}</td>
-                                                <td class="fw-bold">{{ number_format($penarikan->jumlah) }}</td>
+                                                <td>{{ $penarikan->created_at->translatedFormat('d M Y') }}</td>
+                                                <td class="fw-bold">{{ number_format($penarikan->jumlah, 0, ',', '.') }}</td>
                                                 <td>
                                                     <div class="fw-bold">{{ $penarikan->rekeningBank->nama_bank }}</div>
                                                     <div class="small text-muted">{{ $penarikan->rekeningBank->nomor_rekening }}</div>
@@ -208,10 +208,13 @@
                                                     @endif
                                                 </td>
                                             </tr>
-                                        @endforeach
+                                        @empty
+                                            <tr><td colspan="4" class="text-center text-muted py-4">Belum ada riwayat penarikan.</td></tr>
+                                        @endforelse
                                     </tbody>
                                 </table>
                             </div>
+                            {{ $riwayatPenarikan->links() }}
                         </div>
 
                     </div>
@@ -220,28 +223,4 @@
         </div>
     </div>
 
-@endsection
-
-@section('scripts')
-    <script src="https://code.jquery.com/jquery-3.7.0.js"></script>
-    <script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
-    <script src="https://cdn.datatables.net/1.13.6/js/dataTables.bootstrap5.min.js"></script>
-    <script>
-        $(document).ready(function() {
-            var rincianTable = $('#rincianPemasukanTable').DataTable({
-                "order": [[ 0, "desc" ]],
-                "language": { "search": "Cari Mutasi:" }
-            });
-            var riwayatTable = $('#riwayatPenarikanTable').DataTable({
-                "order": [[ 0, "desc" ]],
-                "language": { "search": "Cari Penarikan:" }
-            });
-
-            // Fix DataTable Header width issue inside Tabs
-            $('button[data-bs-toggle="tab"]').on('shown.bs.tab', function (e) {
-                rincianTable.columns.adjust().draw();
-                riwayatTable.columns.adjust().draw();
-            });
-        });
-    </script>
 @endsection

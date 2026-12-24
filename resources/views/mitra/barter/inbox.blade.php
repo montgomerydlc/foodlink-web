@@ -8,20 +8,6 @@
     <h1 class="mt-4">Inbox Barter</h1>
     <p class="text-muted mb-4">Kelola tawaran barter yang Anda kirim dan terima.</p>
 
-    {{-- Notifikasi Sukses/Error --}}
-    @if (session('success'))
-        <div class="alert alert-success alert-dismissible fade show rounded-lg" role="alert">
-            {{ session('success') }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-    @endif
-    @if (session('error'))
-        <div class="alert alert-danger alert-dismissible fade show rounded-lg" role="alert">
-            {{ session('error') }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-    @endif
-
     <!-- ============================================= -->
     <!-- Bagian 1: Tawaran Diterima (Masuk) -->
     <!-- ============================================= -->
@@ -46,46 +32,13 @@
                         <tr>
                             <td class="py-3 px-4">{{ $tawaran->pengajuMitra->nama_mitra ?? 'N/A' }}</td>
 
-                            {{-- === Logika Tampilan Tawaran (Opsi 1 vs 2) === --}}
-                            <td class="py-3 px-4">
-                                <div class="d-flex align-items-center">
-                                    {{-- Foto --}}
-                                    @php $foto_url = null; @endphp
-                                    @if($tawaran->produk_ditawarkan_id && $tawaran->produkDitawarkan && $tawaran->produkDitawarkan->foto_produk)
-                                        @php $foto_url = str_starts_with($tawaran->produkDitawarkan->foto_produk, 'data:image') ? $tawaran->produkDitawarkan->foto_produk : Storage::url($tawaran->produkDitawarkan->foto_produk); @endphp
-                                    @elseif($tawaran->foto_barang_manual)
-                                        @php $foto_url = Storage::url($tawaran->foto_barang_manual); @endphp
-                                    @endif
-
-                                    @if($foto_url)
-                                        <img src="{{ $foto_url }}" alt="Foto Tawaran" style="width: 60px; height: 60px; object-fit: cover; border-radius: 8px;" class="me-3">
-                                    @else
-                                        {{-- Placeholder Gambar --}}
-                                        <div class="d-flex align-items-center justify-content-center bg-light me-3" style="width: 60px; height: 60px; border-radius: 8px; color: #aaa;">
-                                            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
-                                        </div>
-                                    @endif
-
-                                    {{-- Info --}}
-                                    <div>
-                                        @if($tawaran->produk_ditawarkan_id && $tawaran->produkDitawarkan)
-                                            <div class="fw-bold">{{ $tawaran->produkDitawarkan->nama_produk ?? 'N/A' }}</div>
-                                            <span class="badge bg-primary-soft text-primary">Produk</span>
-                                            <small class="text-muted ms-1">Jumlah: {{ $tawaran->jumlah_ditawarkan ?? 1 }}</small>
-                                        @else
-                                            <div class="fw-bold">{{ $tawaran->nama_barang_manual }}</div>
-                                            <span class="badge bg-success-soft text-success">Manual</span>
-                                        @endif
-                                    </div>
-                                </div>
-                            </td>
-                            {{-- ========================================== --}}
+                            <td class="py-3 px-4">@include('mitra.barter._barang')</td>
 
                             <td class="py-3 px-4">{{ $tawaran->produkDiminta->nama_produk ?? 'N/A' }}</td>
                             <td class="py-3 px-4">
                                 @if($tawaran->status_barter == 'Diajukan')
                                     <span class="badge bg-warning text-dark">{{ $tawaran->status_barter }}</span>
-                                @elseif($tawaran->status_barter == 'Diterima')
+                                @elseif($tawaran->status_barter == 'Selesai')
                                     <span class="badge bg-success">{{ $tawaran->status_barter }}</span>
                                 @elseif($tawaran->status_barter == 'Ditolak')
                                     <span class="badge bg-danger">{{ $tawaran->status_barter }}</span>
@@ -96,7 +49,7 @@
                             <td class="py-3 px-4 text-center">
                                 @if($tawaran->status_barter == 'Diajukan')
                                     <div class="d-flex justify-content-center" style="gap: 5px;">
-                                        <form action="{{ route('mitra.barter.accept', $tawaran->barter_id) }}" method="POST">
+                                        <form action="{{ route('mitra.barter.accept', $tawaran->barter_id) }}" method="POST" onsubmit="return confirm('Terima tawaran ini? Seluruh stok produk Anda yang diminta akan pindah ke mitra pengaju.');">
                                             @csrf
                                             @method('PATCH')
                                             <button type="submit" class="btn btn-success btn-sm">Terima</button>
@@ -123,6 +76,7 @@
                     </tbody>
                 </table>
             </div>
+            <div class="px-4 pt-3">{{ $tawaranDiterima->links() }}</div>
         </div>
     </div>
 
@@ -151,45 +105,12 @@
                             <td class="py-3 px-4">{{ $tawaran->penerimaMitra->nama_mitra ?? 'N/A' }}</td>
                             <td class="py-3 px-4">{{ $tawaran->produkDiminta->nama_produk ?? 'N/A' }}</td>
 
-                            {{-- === Logika Tampilan Tawaran (Opsi 1 vs 2) === --}}
-                            <td class="py-3 px-4">
-                                <div class="d-flex align-items-center">
-                                    {{-- Foto --}}
-                                    @php $foto_url = null; @endphp
-                                    @if($tawaran->produk_ditawarkan_id && $tawaran->produkDitawarkan && $tawaran->produkDitawarkan->foto_produk)
-                                        @php $foto_url = str_starts_with($tawaran->produkDitawarkan->foto_produk, 'data:image') ? $tawaran->produkDitawarkan->foto_produk : Storage::url($tawaran->produkDitawarkan->foto_produk); @endphp
-                                    @elseif($tawaran->foto_barang_manual)
-                                        @php $foto_url = Storage::url($tawaran->foto_barang_manual); @endphp
-                                    @endif
-
-                                    @if($foto_url)
-                                        <img src="{{ $foto_url }}" alt="Foto Tawaran" style="width: 60px; height: 60px; object-fit: cover; border-radius: 8px;" class="me-3">
-                                    @else
-                                        {{-- Placeholder Gambar --}}
-                                        <div class="d-flex align-items-center justify-content-center bg-light me-3" style="width: 60px; height: 60px; border-radius: 8px; color: #aaa;">
-                                            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
-                                        </div>
-                                    @endif
-
-                                    {{-- Info --}}
-                                    <div>
-                                        @if($tawaran->produk_ditawarkan_id && $tawaran->produkDitawarkan)
-                                            <div class="fw-bold">{{ $tawaran->produkDitawarkan->nama_produk ?? 'N/A' }}</div>
-                                            <span class="badge bg-primary-soft text-primary">Produk</span>
-                                            <small class="text-muted ms-1">Jumlah: {{ $tawaran->jumlah_ditawarkan ?? 1 }}</small>
-                                        @else
-                                            <div class="fw-bold">{{ $tawaran->nama_barang_manual }}</div>
-                                            <span class="badge bg-success-soft text-success">Manual</span>
-                                        @endif
-                                    </div>
-                                </div>
-                            </td>
-                            {{-- ========================================== --}}
+                            <td class="py-3 px-4">@include('mitra.barter._barang')</td>
 
                             <td class="py-3 px-4">
                                 @if($tawaran->status_barter == 'Diajukan')
                                     <span class="badge bg-warning text-dark">{{ $tawaran->status_barter }}</span>
-                                @elseif($tawaran->status_barter == 'Diterima')
+                                @elseif($tawaran->status_barter == 'Selesai')
                                     <span class="badge bg-success">{{ $tawaran->status_barter }}</span>
                                 @elseif($tawaran->status_barter == 'Ditolak')
                                     <span class="badge bg-danger">{{ $tawaran->status_barter }}</span>
@@ -220,6 +141,7 @@
                     </tbody>
                 </table>
             </div>
+            <div class="px-4 pt-3">{{ $tawaranTerkirim->links() }}</div>
         </div>
     </div>
 </div>

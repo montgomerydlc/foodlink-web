@@ -9,14 +9,7 @@
     </a>
 </div>
 
-{{-- Pesan Sukses menggunakan alert Bootstrap --}}
-@if (session('success'))
-<div class="alert alert-success alert-dismissible fade show" role="alert">
-<i class="fas fa-check-circle me-2"></i>
-{{ session('success') }}
-<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-</div>
-@endif
+@include('komponen.cari', ['petunjuk' => 'Cari nama produk'])
 
 <div class="card border-0 mb-4">
     <div class="card-body p-0">
@@ -39,7 +32,7 @@
                         <tr class="@if($produk->status_produk == 'Ditarik') table-active bg-opacity-10 @endif">
                             <td class="ps-4 py-3 border-bottom">
                                 @if($produk->foto_produk)
-                                    <img src="{{ route('mitra.produk.image', $produk->produk_id) }}" alt="{{ $produk->nama_produk }}"
+                                    <img src="{{ $produk->urlFoto() }}" alt="{{ $produk->nama_produk }}"
                                         class="rounded img-fluid border" style="width: 56px; height: 56px; object-fit: cover;">
                                 @else
                                     <div class="rounded bg-light border d-flex align-items-center justify-content-center text-muted border-secondary-subtle" style="width: 56px; height: 56px;">
@@ -93,6 +86,11 @@
                                 <span class="badge {{ $badge_class }} rounded-pill px-3 py-2 fw-medium">
                                     {{ $produk->status_produk }}
                                 </span>
+                                @if ($produk->sudahKedaluwarsa())
+                                    <span class="badge bg-danger rounded-pill px-3 py-2 fw-medium mt-1" title="Tidak tampil di aplikasi pembeli">Kedaluwarsa</span>
+                                @elseif ($produk->waktuAmbilLewat())
+                                    <span class="badge bg-warning text-dark rounded-pill px-3 py-2 fw-medium mt-1" title="Tidak tampil di aplikasi pembeli">Waktu ambil lewat</span>
+                                @endif
                             </td>
 
                             <td class="py-3 border-bottom">
@@ -126,7 +124,7 @@
                                     <form action="{{ route('mitra.produk.destroy', $produk->produk_id) }}" method="POST" class="d-inline" onsubmit="return confirm('Anda yakin ingin menghapus produk ini?');">
                                         @csrf
                                         @method('DELETE')
-                                        <button type="submit" class="btn btn-sm btn-light border text-danger" data-bs-toggle="tooltip" title="Hapus Permanen">
+                                        <button type="submit" class="btn btn-sm btn-light border text-danger" data-bs-toggle="tooltip" title="Hapus Produk">
                                             <i class="fas fa-trash-alt"></i>
                                         </button>
                                     </form>
@@ -137,7 +135,7 @@
                     <tr>
                         <td colspan="6" class="text-center py-5 text-muted">
                             <i class="fas fa-inbox fa-4x mb-3 text-secondary"></i>
-                            <p class="mb-3 fs-5">Anda belum memiliki produk yang terdaftar.</p>
+                            <p class="mb-3 fs-5">{{ request()->filled('cari') ? 'Tidak ada produk yang cocok dengan pencarian Anda.' : 'Anda belum memiliki produk yang terdaftar.' }}</p>
                             <a href="{{ route('mitra.produk.create') }}" class="btn btn-lg btn-primary shadow-sm">
                                 <i class="fas fa-plus me-2"></i> Mulai Buat Produk Pertama Anda
                             </a>
@@ -147,6 +145,7 @@
             </tbody>
         </table>
     </div>
+    <div class="px-4 pt-3">{{ $produks->links() }}</div>
 </div>
 
 

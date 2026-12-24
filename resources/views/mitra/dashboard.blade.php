@@ -35,7 +35,7 @@
         </div>
         <div class="d-none d-md-block">
             <div class="bg-white border px-3 py-2 rounded-pill shadow-sm text-muted small">
-                <i class="bi bi-calendar-event me-2 text-primary"></i> {{ date('d F Y') }}
+                <i class="bi bi-calendar-event me-2 text-primary"></i> {{ now()->translatedFormat('d F Y') }}
             </div>
         </div>
     </div>
@@ -146,14 +146,18 @@
                                                 </div>
                                                 <div>
                                                     <span class="fw-bold d-block text-dark">{{ $detail->produk->nama_produk ?? 'Produk Dihapus' }}</span>
-                                                    <span class="small text-muted">ID: #{{ $detail->transaksi->kode_unik_pengambilan ?? '-' }}</span>
+                                                    <span class="small text-muted">ID: #{{ $detail->transaksi->kodeUntukMitra() }}</span>
                                                 </div>
                                             </div>
                                         </td>
                                         <td class="py-3 border-bottom"><span class="fw-bold text-dark">{{ $detail->jumlah }}</span> <span class="text-muted">Unit</span></td>
-                                        <td class="text-muted small py-3 border-bottom">{{ $detail->transaksi->waktu_pemesanan ? $detail->transaksi->waktu_pemesanan->format('d M Y') : '-' }}<br><span style="font-size: 0.75rem;">{{ $detail->transaksi->waktu_pemesanan ? $detail->transaksi->waktu_pemesanan->format('H:i') : '-' }}</span></td>
+                                        <td class="text-muted small py-3 border-bottom">{{ $detail->transaksi->waktu_pemesanan ? $detail->transaksi->waktu_pemesanan->translatedFormat('d M Y') : '-' }}<br><span style="font-size: 0.75rem;">{{ $detail->transaksi->waktu_pemesanan ? $detail->transaksi->waktu_pemesanan->format('H:i') : '-' }}</span></td>
                                         <td class="py-3 border-bottom">
-                                            <span class="badge bg-success bg-opacity-10 text-success rounded-pill px-3 py-2 fw-medium border border-success border-opacity-25">Selesai</span>
+                                            @if ($detail->transaksi->status_pemesanan === \App\Models\Transaksi::SELESAI)
+                                                <span class="badge bg-success bg-opacity-10 text-success rounded-pill px-3 py-2 fw-medium border border-success border-opacity-25">Selesai</span>
+                                            @else
+                                                <span class="badge bg-warning bg-opacity-10 text-dark rounded-pill px-3 py-2 fw-medium border border-warning border-opacity-25">Belum Diambil</span>
+                                            @endif
                                         </td>
                                     </tr>
                                 @empty

@@ -23,7 +23,7 @@ class BarterController extends Controller
         }
 
         // Pagination
-        $barters = $query->paginate(15);
+        $barters = $query->paginate(15)->withQueryString();
 
         return view('admin.barter.index', compact('barters'));
     }

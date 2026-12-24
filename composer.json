@@ -13,7 +13,7 @@
         "laravel/tinker": "^2.10.1",
         "league/flysystem-aws-s3-v3": "3.0",
         "maatwebsite/excel": "^3.1",
-        "midtrans/midtrans-php": "*",
+        "midtrans/midtrans-php": "^2.6",
         "resend/resend-php": "^1.4",
         "symfony/mailtrap-mailer": "^7.4"
     },
@@ -86,6 +86,9 @@
         "allow-plugins": {
             "pestphp/pest-plugin": true,
             "php-http/discovery": true
+        },
+        "platform": {
+            "php": "8.3.8"
         }
     },
     "minimum-stability": "stable",

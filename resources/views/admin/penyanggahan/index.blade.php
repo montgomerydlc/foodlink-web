@@ -13,8 +13,6 @@
                 <thead>
                     <tr>
                         <th>Mitra</th>
-                        <th>Email</th>
-                        <th>Nomor PIC</th>
                         <th>Tanggal</th>
                         <th>Alasan Sanggahan</th>
                         <th>Bukti</th>
@@ -23,12 +21,14 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach($sanggahanList as $item)
+                    @forelse($sanggahanList as $item)
                     <tr>
-                        <td>{{ $item->mitra->nama_mitra }}</td>
-                        <td>{{ $item->mitra->email_bisnis }}</td>
-                        <td>{{ $item->mitra->nomor_telepon }}</td>
-                        <td>{{ $item->created_at->format('d M Y') }}</td>
+                        <td>
+                            <strong>{{ $item->mitra->nama_mitra }}</strong>
+                            <div class="small text-muted text-break">{{ $item->mitra->email_bisnis }}</div>
+                            <div class="small text-muted">{{ $item->mitra->nomor_telepon }}</div>
+                        </td>
+                        <td>{{ $item->created_at->translatedFormat('d M Y') }}</td>
                         <td>
                             {{ Str::limit($item->alasan_sanggah, 50) }}
 
@@ -61,9 +61,13 @@
                         </td>
                         <td>
                             {{-- Tombol Modal Lihat Bukti --}}
-                            <button type="button" class="btn btn-sm btn-info" data-bs-toggle="modal" data-bs-target="#modalBukti{{ $item->sanggahan_id }}">
-                                Lihat {{ count($item->bukti_files ?? []) }} File
-                            </button>
+                            @if($item->bukti_files)
+                                <button type="button" class="btn btn-sm btn-info" data-bs-toggle="modal" data-bs-target="#modalBukti{{ $item->sanggahan_id }}">
+                                    Lihat {{ count($item->bukti_files) }} File
+                                </button>
+                            @else
+                                <small class="text-muted">Tanpa lampiran</small>
+                            @endif
                         </td>
                         <td>
                             @if($item->status == 'Pending') <span class="badge bg-warning">Pending</span>
@@ -73,12 +77,15 @@
                         </td>
                         <td>
                             @if($item->status == 'Pending')
-                                <form action="{{ route('admin.penyanggahan.update', $item->sanggahan_id) }}" method="POST" class="d-inline">
+                                <form action="{{ route('admin.penyanggahan.update', $item->sanggahan_id) }}" method="POST" style="min-width: 150px;">
                                     @csrf
                                     @method('PUT')
+                                    <textarea name="catatan_admin" class="form-control form-control-sm mb-2" rows="2" maxlength="500" placeholder="Catatan untuk mitra (opsional, ikut dikirim lewat email)"></textarea>
                                     <button type="submit" name="action" value="approve" class="btn btn-success btn-sm" onclick="return confirm('Terima sanggahan dan aktifkan kembali akun?')">Terima</button>
                                     <button type="submit" name="action" value="reject" class="btn btn-danger btn-sm" onclick="return confirm('Tolak sanggahan? Mitra tetap diblokir.')">Tolak</button>
                                 </form>
+                            @elseif($item->catatan_admin)
+                                <small class="text-muted">Catatan: {{ $item->catatan_admin }}</small>
                             @endif
                         </td>
                     </tr>
@@ -105,50 +112,31 @@
 
                                     <div class="row g-3">
                                         @if($item->bukti_files)
-                                            @foreach($item->bukti_files as $file)
+                                            @foreach($item->bukti_files as $urutan => $file)
                                                 @php
-                                                    $ext = strtolower(pathinfo($file, PATHINFO_EXTENSION));
-                                                    $fileUrl = 'https://jrufoexylmmpxqqrtdsa.supabase.co/storage/v1/object/public/foodlink_bucket/' . $file;
+                                                    // Bukti lama hanya berisi alamat berkas, yang baru berisi nama dan jenisnya.
+                                                    $nama = is_array($file) ? $file['nama'] : basename($file);
+                                                    $mime = is_array($file) ? $file['mime'] : (Str::endsWith(strtolower($file), '.pdf') ? 'application/pdf' : 'image/*');
+                                                    $url = route('admin.penyanggahan.bukti', [$item->sanggahan_id, $urutan]);
                                                 @endphp
-
                                                 <div class="col-md-4 col-sm-6">
-                                                    <div class="card h-100 border shadow-sm hover-shadow">
-
-                                                        {{-- TAMPILAN GAMBAR --}}
-                                                        @if(in_array($ext, ['jpg', 'jpeg', 'png', 'webp']))
+                                                    <div class="card h-100 border shadow-sm text-center">
+                                                        @if (Str::startsWith($mime, 'image/'))
+                                                            {{-- Dimuat hanya saat jendela ini dibuka. --}}
                                                             <div class="ratio ratio-16x9 bg-light border-bottom">
-                                                                <img src="{{ $fileUrl }}" class="object-fit-cover rounded-top" alt="Bukti Gambar">
+                                                                <img src="{{ $url }}" loading="lazy" class="object-fit-cover rounded-top" alt="{{ $nama }}">
                                                             </div>
-                                                            <div class="card-body p-2 text-center">
-                                                                <a href="{{ $fileUrl }}" target="_blank" class="btn btn-sm btn-outline-primary w-100 stretched-link">
-                                                                    <i class="fas fa-eye me-1"></i> Lihat Gambar Full
-                                                                </a>
-                                                            </div>
-
-                                                        {{-- TAMPILAN PDF --}}
-                                                        @elseif($ext == 'pdf')
-                                                            <div class="card-body text-center d-flex flex-column justify-content-center align-items-center p-4 bg-light rounded-top">
-                                                                <i class="fas fa-file-pdf fa-3x text-danger mb-2"></i>
-                                                                <span class="small text-muted text-uppercase fw-bold">Dokumen PDF</span>
-                                                            </div>
-                                                            <div class="card-footer bg-white border-top-0 p-2">
-                                                                <a href="{{ $fileUrl }}" target="_blank" class="btn btn-sm btn-danger w-100">
-                                                                    <i class="fas fa-external-link-alt me-1"></i> Buka PDF
-                                                                </a>
-                                                            </div>
-
                                                         @else
-                                                            <div class="card-body text-center d-flex flex-column justify-content-center align-items-center p-4 bg-light rounded-top">
-                                                                <i class="fas fa-file-alt fa-3x text-secondary mb-2"></i>
-                                                                <span class="small text-muted text-uppercase fw-bold">File {{ $ext }}</span>
-                                                            </div>
-                                                            <div class="card-footer bg-white border-top-0 p-2">
-                                                                <a href="{{ $fileUrl }}" download class="btn btn-sm btn-secondary w-100">
-                                                                    <i class="fas fa-download me-1"></i> Download File
-                                                                </a>
+                                                            <div class="p-4 bg-light rounded-top">
+                                                                <i class="fas fa-file-pdf fa-3x text-danger"></i>
                                                             </div>
                                                         @endif
-
+                                                        <div class="card-body p-2">
+                                                            <small class="d-block text-truncate text-muted mb-2">{{ $nama }}</small>
+                                                            <a href="{{ $url }}" target="_blank" class="btn btn-sm btn-outline-primary w-100">
+                                                                <i class="fas fa-eye me-1"></i> Buka
+                                                            </a>
+                                                        </div>
                                                     </div>
                                                 </div>
                                             @endforeach
@@ -167,10 +155,14 @@
                         </div>
                     </div>
                     @endpush
-                    @endforeach
+                    @empty
+                    <tr><td colspan="6" class="text-center text-muted py-4">Belum ada sanggahan.</td></tr>
+                    @endforelse
                 </tbody>
             </table>
         </div>
+
+        {{ $sanggahanList->links() }}
     </div>
 </div>
 @endsection

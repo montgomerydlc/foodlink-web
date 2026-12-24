@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="id">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>@yield('title', 'Login Mitra') - Foodlink</title>
+    <title>@yield('title', 'Akun') - Foodlink</title>
     <link rel="icon" href="{{ asset('images/logo_foodlink_background_hijau.png') }}" type="image/png">
     @vite(['resources/js/app.js'])
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
@@ -229,10 +229,21 @@
 
                 <div class="auth-header text-start d-none d-lg-block">
                     <h1 class="h2 fw-bold mb-2">Portal Pengguna</h1>
-                    <p class="text-muted">Buat akun untuk mendapatkan penawaran terbaik setiap hari.</p>
+                    <p class="text-muted">@yield('subjudul', 'Buat akun untuk mendapatkan penawaran terbaik setiap hari.')</p>
                 </div>
 
                 <div class="auth-body p-0" id="auth-form-container">
+                    @if (session('error'))
+                        <div class="alert alert-danger small" role="alert">
+                            <i class="fas fa-exclamation-circle me-1"></i> {{ session('error') }}
+                        </div>
+                    @endif
+                    @if (session('success'))
+                        <div class="alert alert-success small" role="alert">
+                            <i class="fas fa-check-circle me-1"></i> {{ session('success') }}
+                        </div>
+                    @endif
+
                     @yield('content')
                 </div>
 

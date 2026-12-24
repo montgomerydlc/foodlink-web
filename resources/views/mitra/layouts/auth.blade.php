@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="id">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -233,6 +233,17 @@
                 </div>
 
                 <div class="auth-body p-0" id="auth-form-container">
+                    @if (session('error'))
+                        <div class="alert alert-danger small" role="alert">
+                            <i class="fas fa-exclamation-circle me-1"></i> {{ session('error') }}
+                        </div>
+                    @endif
+                    @if (session('success'))
+                        <div class="alert alert-success small" role="alert">
+                            <i class="fas fa-check-circle me-1"></i> {{ session('success') }}
+                        </div>
+                    @endif
+
                     @yield('content')
                 </div>
 

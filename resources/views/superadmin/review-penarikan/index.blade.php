@@ -1,12 +1,6 @@
 @extends('admin.layouts.app')
-{{-- Sesuaikan dengan layout Admin Anda --}}
 
 @section('title', 'Review Penarikan Mitra')
-
-{{-- CSS untuk DataTables --}}
-@section('styles')
-    <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css">
-@endsection
 
 @section('content')
 
@@ -17,25 +11,10 @@
         </a>
     </div>
 
-    @if (session('success'))
-        <div class="alert alert-success alert-dismissible fade show" role="alert">
-            <i class="fas fa-check-circle me-2"></i>
-            {{ session('success') }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-    @endif
-    @if (session('error'))
-        <div class="alert alert-danger alert-dismissible fade show" role="alert">
-            <i class="fas fa-exclamation-triangle me-2"></i>
-            {{ session('error') }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-    @endif
-
     <div class="card shadow-sm border-0 mb-4">
         <div class="card-body">
             <div class="table-responsive">
-                <table class="table table-striped table-hover" id="reviewPenarikanTable">
+                <table class="table table-striped table-hover">
                     <thead class="table-light">
                         <tr>
                             <th>Tanggal Diajukan</th>
@@ -49,11 +28,11 @@
                     <tbody>
                         @forelse ($penarikanMitra as $penarikan)
                             <tr>
-                                <td>{{ $penarikan->created_at->format('d M Y, H:i') }}</td>
+                                <td>{{ $penarikan->created_at->translatedFormat('d M Y, H:i') }}</td>
                                 <td>
                                     <strong>{{ $penarikan->penarikanable->nama_mitra ?? 'Mitra Dihapus' }}</strong>
                                 </td>
-                                <td>{{ number_format($penarikan->jumlah) }}</td>
+                                <td>{{ number_format($penarikan->jumlah, 0, ',', '.') }}</td>
                                 <td class="small">
                                     {{ $penarikan->rekeningBank->nama_bank }}
                                     <br>
@@ -101,9 +80,12 @@
                     </tbody>
                 </table>
             </div>
+
+            {{ $penarikanMitra->links() }}
         </div>
     </div>
 
+    @push('modals')
     @foreach ($penarikanMitra as $penarikan)
         @if($penarikan->status == 'Pending')
         <div class="modal fade" id="rejectModal-{{ $penarikan->penarikan_id }}" tabindex="-1" aria-labelledby="rejectModalLabel-{{ $penarikan->penarikan_id }}" aria-hidden="true">
@@ -118,13 +100,13 @@
                         @method('PATCH')
                         <input type="hidden" name="action" value="reject">
                         <div class="modal-body">
-                            <p>Anda akan menolak penarikan sebesar <strong>{{ number_format($penarikan->jumlah) }} Poin</strong>
+                            <p>Anda akan menolak penarikan sebesar <strong>{{ number_format($penarikan->jumlah, 0, ',', '.') }} Poin</strong>
                                dari <strong>{{ $penarikan->penarikanable->nama_mitra ?? 'Mitra' }}</strong>.
                                Saldo akan dikembalikan ke Mitra.
                             </p>
                             <div class="mb-3">
                                 <label for="catatan_admin_{{ $penarikan->penarikan_id }}" class="form-label">Alasan Penolakan (Opsional):</label>
-                                <textarea name="catatan_admin" id="catatan_admin_{{ $penarikan->penarikan_id }}" class="form-control" rows="3"></textarea>
+                                <textarea name="catatan_admin" id="catatan_admin_{{ $penarikan->penarikan_id }}" class="form-control" rows="3" maxlength="500"></textarea>
                             </div>
                         </div>
                         <div class="modal-footer">
@@ -137,28 +119,6 @@
         </div>
         @endif
     @endforeach
+    @endpush
 
-@endsection
-
-{{-- Script JS untuk DataTables --}}
-@section('scripts')
-    <script src="https://code.jquery.com/jquery-3.7.0.js"></script>
-    <script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
-    <script src="https://cdn.datatables.net/1.13.6/js/dataTables.bootstrap5.min.js"></script>
-
-    <script>
-        $(document).ready(function() {
-            $('#reviewPenarikanTable').DataTable({
-                "order": [[ 0, "desc" ]],
-                "language": {
-                    "search": "Cari:",
-                    "lengthMenu": "Tampilkan _MENU_ data",
-                    "zeroRecords": "Data tidak ditemukan",
-                    "info": "Menampilkan _START_ sampai _END_ dari _TOTAL_ data",
-                    "infoEmpty": "Tidak ada data",
-                    "paginate": { "next": "Berikutnya", "previous": "Sebelumnya" }
-                }
-            });
-        });
-    </script>
 @endsection

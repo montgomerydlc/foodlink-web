@@ -3,38 +3,38 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
-use App\Models\Mitra; // Pastikan Model di-import
+use App\Models\Mitra;
+use App\Support\Waktu;
 
 class MitraController extends Controller
 {
+    /**
+     * Daftar toko yang sedang bisa menerima pesanan
+     * Endpoint: GET /api/mitra
+     */
     public function index()
     {
-        $mitras = Mitra::all();
-        $formatted = $mitras->map(function($mitra) {
-            $logo_url = $mitra->logo_mitra;
-            if ($logo_url && str_starts_with($logo_url, 'data:image')) {
-                // Return generic avatar or a public route if we have one. 
-                // Using the web app's asset logic or a public endpoint.
-                $logo_url = url('/mitra/'. $mitra->mitra_id . '/logo');
-            } elseif ($logo_url) {
-                $logo_url = \Illuminate\Support\Facades\Storage::url($logo_url);
-                if (!str_starts_with($logo_url, 'http')) {
-                    $logo_url = url($logo_url);
-                }
-            }
+        $daftar = Mitra::aktifDanTerverifikasi()
+            ->withAvg('ulasan', 'rating')
+            ->withCount('ulasan')
+            ->orderBy('nama_mitra')
+            ->limit(config('foodlink.maks_daftar'))
+            ->get();
 
-            return [
-                'mitra_id' => $mitra->mitra_id,
-                'nama_mitra' => $mitra->nama_mitra,
-                'alamat' => $mitra->alamat,
-                'telepon' => $mitra->telepon,
-                'status_verifikasi' => $mitra->status_verifikasi,
-                'logo_mitra' => $logo_url,
-                'created_at' => $mitra->created_at,
-            ];
-        });
-
-        return response()->json($formatted, 200);
+        return response()->json($daftar->map(fn (Mitra $mitra) => [
+            'mitra_id' => $mitra->mitra_id,
+            'nama_mitra' => $mitra->nama_mitra,
+            'alamat' => $mitra->alamat,
+            'deskripsi' => $mitra->deskripsi,
+            'telepon' => $mitra->nomor_telepon,
+            'jam_buka' => $mitra->jam_buka,
+            'jam_tutup' => $mitra->jam_tutup,
+            'status_verifikasi' => $mitra->status_verifikasi,
+            'logo_mitra' => $mitra->urlLogo(),
+            // null selama belum ada ulasan, supaya aplikasi tidak menampilkan angka karangan.
+            'rating' => $mitra->ulasan_avg_rating === null ? null : round((float) $mitra->ulasan_avg_rating, 1),
+            'jumlah_ulasan' => (int) $mitra->ulasan_count,
+            'created_at' => Waktu::api($mitra->created_at),
+        ]));
     }
 }

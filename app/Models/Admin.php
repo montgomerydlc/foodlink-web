@@ -36,6 +36,7 @@ class Admin extends Authenticatable
      */
     protected $hidden = [
         'password_hash',
+        'remember_token',
     ];
 
     /**
@@ -44,15 +45,6 @@ class Admin extends Authenticatable
     public function getAuthPassword()
     {
         return $this->password_hash;
-    }
-
-    // --- TAMBAHKAN FUNGSI INI UNTUK MENONAKTIFKAN REMEMBER TOKEN ---
-    /**
-     * Beri tahu Laravel bahwa model ini tidak menggunakan 'remember_token'.
-     */
-    public function getRememberTokenName()
-    {
-        return null;
     }
 
     /**

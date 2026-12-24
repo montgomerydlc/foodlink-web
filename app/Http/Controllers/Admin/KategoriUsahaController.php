@@ -67,16 +67,14 @@ class KategoriUsahaController extends Controller
      */
     public function destroy(KategoriUsaha $kategoriUsaha) // Gunakan route model binding
     {
-        try {
-            $kategoriUsaha->delete(); // Hapus data
-            return redirect()->route('admin.kategori-usaha.index')->with('success', 'Kategori Usaha berhasil dihapus.');
-        } catch (\Illuminate\Database\QueryException $e) {
-            // Tangkap error jika kategori masih digunakan oleh Mitra (foreign key constraint)
-            if ($e->getCode() === '23000') { // Kode error integrity constraint violation
-                return redirect()->route('admin.kategori-usaha.index')->with('error', 'Kategori Usaha tidak bisa dihapus karena masih digunakan oleh beberapa Mitra.');
-            }
-            // Jika error lain, tampilkan pesan error umum
-            return redirect()->route('admin.kategori-usaha.index')->with('error', 'Gagal menghapus Kategori Usaha: ' . $e->getMessage());
+        // Database tidak menolak penghapusan ini: kategori mitranya akan dikosongkan diam-diam.
+        // Karena itu diperiksa dulu di sini.
+        if ($kategoriUsaha->mitra()->exists()) {
+            return redirect()->route('admin.kategori-usaha.index')->with('error', 'Kategori Usaha tidak bisa dihapus karena masih digunakan oleh beberapa Mitra.');
         }
+
+        $kategoriUsaha->delete();
+
+        return redirect()->route('admin.kategori-usaha.index')->with('success', 'Kategori Usaha berhasil dihapus.');
     }
 }

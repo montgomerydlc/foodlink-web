@@ -29,6 +29,11 @@ class PenarikanDana extends Model
         'potongan_pajak',
     ];
 
+    protected $casts = [
+        'jumlah' => 'integer',
+        'potongan_pajak' => 'integer',
+    ];
+
     // Ini dari langkah sebelumnya, biarkan saja
     public function penarikanable() {
         return $this->morphTo();

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\User\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Rules\EmailBelumTerdaftar;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Auth;
@@ -20,7 +21,7 @@ class RegisterController extends Controller
         $request->validate([
             'nama_lengkap' => 'required|string|max:100',
             'jenis_kelamin' => 'required|in:Laki-laki,Perempuan',
-            'email' => 'required|string|email|max:100|unique:users',
+            'email' => ['bail', 'required', 'string', 'email:rfc,filter', 'max:100', new EmailBelumTerdaftar()],
             'nomor_telepon' => 'required|string|max:15|unique:users',
             'password' => 'required|string|min:8|confirmed',
         ]);
@@ -28,7 +29,7 @@ class RegisterController extends Controller
         $user = User::create([
             'nama_lengkap' => $request->nama_lengkap,
             'jenis_kelamin' => $request->jenis_kelamin,
-            'email' => $request->email,
+            'email' => mb_strtolower($request->email),
             'nomor_telepon' => $request->nomor_telepon,
             'password_hash' => Hash::make($request->password),
             'poin_reward' => 0,

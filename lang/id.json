@@ -1,0 +1,17 @@
+{
+    "(and :count more error)": "(dan :count kesalahan lainnya)",
+    "(and :count more errors)": "(dan :count kesalahan lainnya)",
+    "Showing": "Menampilkan",
+    "to": "sampai",
+    "of": "dari",
+    "results": "data",
+    "Pagination Navigation": "Navigasi halaman",
+    "Go to page :page": "Ke halaman :page",
+    "Page Expired": "Halaman Kedaluwarsa",
+    "Not Found": "Halaman Tidak Ditemukan",
+    "Forbidden": "Akses Ditolak",
+    "Too Many Requests": "Terlalu Banyak Permintaan",
+    "Server Error": "Terjadi Gangguan di Server",
+    "Service Unavailable": "Layanan Sedang Tidak Tersedia",
+    "Unauthorized": "Tidak Diizinkan"
+}

@@ -13,14 +13,16 @@
     
     <!-- Status Badge -->
     <div>
-        @if($barter->status_barter == 'Pending')
-            <span class="badge bg-warning text-dark px-3 py-2 rounded-pill fs-6">Pending</span>
-        @elseif($barter->status_barter == 'Disetujui')
-            <span class="badge bg-info text-dark px-3 py-2 rounded-pill fs-6">Disetujui</span>
+        @if($barter->status_barter == 'Diajukan')
+            <span class="badge bg-warning text-dark px-3 py-2 rounded-pill fs-6">Diajukan</span>
+        @elseif($barter->status_barter == 'Diterima')
+            <span class="badge bg-info text-dark px-3 py-2 rounded-pill fs-6">Diterima</span>
         @elseif($barter->status_barter == 'Selesai')
             <span class="badge bg-success px-3 py-2 rounded-pill fs-6">Selesai</span>
         @elseif($barter->status_barter == 'Ditolak')
             <span class="badge bg-danger px-3 py-2 rounded-pill fs-6">Ditolak</span>
+        @else
+            <span class="badge bg-secondary px-3 py-2 rounded-pill fs-6">{{ $barter->status_barter }}</span>
         @endif
     </div>
 </div>
@@ -34,9 +36,9 @@
             </div>
             <div class="card-body px-4 pb-4">
                 <div class="d-flex align-items-center gap-3 mb-4 p-3 bg-light rounded-3">
-                    @if($barter->tipe_barter == 'Mitra-User')
+                    @if($barter->tipe_barter == 'User-Mitra')
                         <div class="bg-primary text-white rounded-circle d-flex align-items-center justify-content-center fw-bold" style="width: 50px; height: 50px; font-size: 1.2rem;">
-                            {{ substr($barter->pengajuUser->nama_lengkap ?? 'U', 0, 1) }}
+                            {{ mb_substr($barter->pengajuUser->nama_lengkap ?? 'U', 0, 1) }}
                         </div>
                         <div>
                             <h5 class="mb-0 fw-bold text-dark">{{ $barter->pengajuUser->nama_lengkap ?? 'User Tdk Diketahui' }}</h5>
@@ -45,10 +47,10 @@
                         </div>
                     @else
                         @if($barter->pengajuMitra && $barter->pengajuMitra->logo_mitra)
-                            <img src="{{ str_starts_with($barter->pengajuMitra->logo_mitra, 'data:image') ? $barter->pengajuMitra->logo_mitra : Storage::url($barter->pengajuMitra->logo_mitra) }}" alt="Logo" class="rounded-circle object-fit-cover shadow-sm bg-white" style="width: 50px; height: 50px;">
+                            <img src="{{ $barter->pengajuMitra->urlLogo() }}" alt="Logo" class="rounded-circle object-fit-cover shadow-sm bg-white" style="width: 50px; height: 50px;">
                         @else
                             <div class="bg-success text-white rounded-circle d-flex align-items-center justify-content-center fw-bold shadow-sm" style="width: 50px; height: 50px; font-size: 1.2rem;">
-                                {{ substr($barter->pengajuMitra->nama_mitra ?? 'M', 0, 1) }}
+                                {{ mb_substr($barter->pengajuMitra->nama_mitra ?? 'M', 0, 1) }}
                             </div>
                         @endif
                         <div>
@@ -66,7 +68,7 @@
                         <div class="border rounded-3 p-3">
                             <span class="badge bg-light text-dark border mb-2"><i class="fas fa-box"></i> Produk Terdaftar di Sistem</span>
                             <div class="fw-medium text-dark">{{ $barter->produkDitawarkan->nama_produk }}</div>
-                            <div class="text-muted small">Kuantitas: {{ $barter->jumlah_ditawarkan }} / Sisa Stok di database: {{ $barter->produkDitawarkan->stok }}</div>
+                            <div class="text-muted small">Jumlah: {{ $barter->jumlah_ditawarkan }} &middot; Sisa stok sekarang: {{ $barter->produkDitawarkan->stok_tersisa }}</div>
                         </div>
                     @elseif($barter->nama_barang_manual)
                         <!-- OPSI 2: Barang Manual -->
@@ -77,12 +79,12 @@
                             
                             <div class="d-flex gap-2 mt-2">
                                 @if($barter->foto_barang_manual)
-                                    <a href="{{ asset('storage/' . $barter->foto_barang_manual) }}" target="_blank" class="btn btn-sm btn-outline-secondary">
+                                    <a href="{{ Storage::url($barter->foto_barang_manual) }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary">
                                         <i class="fas fa-image me-1"></i> Lihat Foto Barang
                                     </a>
                                 @endif
                                 @if($barter->bukti_struk)
-                                    <a href="{{ asset('storage/' . $barter->bukti_struk) }}" target="_blank" class="btn btn-sm btn-outline-secondary">
+                                    <a href="{{ Storage::url($barter->bukti_struk) }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary">
                                         <i class="fas fa-receipt me-1"></i> Lihat Bukti Pembelian
                                     </a>
                                 @endif
@@ -105,10 +107,10 @@
             <div class="card-body px-4 pb-4">
                 <div class="d-flex align-items-center gap-3 mb-4 p-3 bg-light rounded-3">
                     @if($barter->penerimaMitra && $barter->penerimaMitra->logo_mitra)
-                        <img src="{{ str_starts_with($barter->penerimaMitra->logo_mitra, 'data:image') ? $barter->penerimaMitra->logo_mitra : Storage::url($barter->penerimaMitra->logo_mitra) }}" alt="Logo" class="rounded-circle object-fit-cover shadow-sm bg-white" style="width: 50px; height: 50px;">
+                        <img src="{{ $barter->penerimaMitra->urlLogo() }}" alt="Logo" class="rounded-circle object-fit-cover shadow-sm bg-white" style="width: 50px; height: 50px;">
                     @else
                         <div class="bg-success text-white rounded-circle d-flex align-items-center justify-content-center fw-bold shadow-sm" style="width: 50px; height: 50px; font-size: 1.2rem;">
-                            {{ substr($barter->penerimaMitra->nama_mitra ?? 'M', 0, 1) }}
+                            {{ mb_substr($barter->penerimaMitra->nama_mitra ?? 'M', 0, 1) }}
                         </div>
                     @endif
                     <div>
@@ -125,7 +127,7 @@
                             <span class="badge bg-light text-dark border mb-2"><i class="fas fa-box"></i> Produk Target di Sistem</span>
                             <div class="d-flex align-items-center gap-3">
                                 @if($barter->produkDiminta->foto_produk)
-                                    <img src="{{ str_starts_with($barter->produkDiminta->foto_produk, 'data:image') ? $barter->produkDiminta->foto_produk : Storage::url($barter->produkDiminta->foto_produk) }}" alt="Foto" class="rounded-2 object-fit-cover" style="width: 60px; height: 60px;">
+                                    <img src="{{ $barter->produkDiminta->urlFoto() }}" alt="Foto" class="rounded-2 object-fit-cover" style="width: 60px; height: 60px;">
                                 @else
                                     <div class="rounded-2 bg-light d-flex align-items-center justify-content-center text-muted" style="width: 60px; height: 60px;">
                                         <i class="fas fa-image fs-4"></i>
@@ -134,7 +136,7 @@
                                 <div>
                                     <div class="fw-bold text-dark">{{ $barter->produkDiminta->nama_produk }}</div>
                                     <div class="text-muted small">ID: {{ $barter->produkDiminta->produk_id }}</div>
-                                    <div class="text-fl-green fw-medium small mt-1">Rp {{ number_format($barter->produkDiminta->harga, 0, ',', '.') }}</div>
+                                    <div class="text-fl-green fw-medium small mt-1">Rp {{ number_format($barter->produkDiminta->harga_normal, 0, ',', '.') }}</div>
                                 </div>
                             </div>
                         </div>

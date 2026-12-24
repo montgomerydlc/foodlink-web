@@ -8,14 +8,6 @@
     </a>
 </div>
 
-@if (session('success'))
-<div class="alert alert-success alert-dismissible fade show" role="alert">
-    <i class="fas fa-check-circle me-2"></i>
-    {{ session('success') }}
-    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-</div>
-@endif
-
 <div class="card border-0 mb-4">
     <div class="card-body p-0">
         <div class="table-responsive">
@@ -41,7 +33,7 @@
                             </td>
                             <td class="py-3 border-bottom">
                                 @if($voucher->tipe_potongan === 'persentase')
-                                    <span class="text-dark fw-bold d-block">{{ (int)$voucher->nilai_potongan }}%</span>
+                                    <span class="text-dark fw-bold d-block">{{ $voucher->nilai_potongan }}%</span>
                                 @else
                                     <span class="text-dark fw-bold d-block">Rp {{ number_format($voucher->nilai_potongan, 0, ',', '.') }}</span>
                                 @endif
@@ -58,19 +50,24 @@
                                 @endif
                             </td>
                             <td class="py-3 border-bottom">
-                                <span class="d-block mb-1"><i class="fas fa-calendar-alt text-muted me-1"></i> {{ \Carbon\Carbon::parse($voucher->tanggal_mulai)->format('d M Y, H:i') }}</span>
-                                <span><i class="fas fa-calendar-times text-muted me-1"></i> {{ \Carbon\Carbon::parse($voucher->tanggal_selesai)->format('d M Y, H:i') }}</span>
+                                <span class="d-block mb-1"><i class="fas fa-calendar-alt text-muted me-1"></i> {{ $voucher->tanggal_mulai->translatedFormat('d M Y, H:i') }}</span>
+                                <span><i class="fas fa-calendar-times text-muted me-1"></i> {{ $voucher->tanggal_selesai->translatedFormat('d M Y, H:i') }}</span>
                             </td>
                             <td class="py-3 border-bottom">
                                 @if($voucher->status === 'aktif')
-                                    @if(now() > $voucher->tanggal_selesai)
+                                    @if($voucher->tanggal_selesai->isPast())
                                         <span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25 rounded-pill px-3 py-2 fw-medium">Expired</span>
+                                    @elseif($voucher->kuotaHabis())
+                                        <span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25 rounded-pill px-3 py-2 fw-medium">Kuota Habis</span>
+                                    @elseif($voucher->tanggal_mulai->isFuture())
+                                        <span class="badge bg-warning bg-opacity-10 text-dark border border-warning border-opacity-25 rounded-pill px-3 py-2 fw-medium">Belum Mulai</span>
                                     @else
                                         <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 rounded-pill px-3 py-2 fw-medium">Aktif</span>
                                     @endif
                                 @else
                                     <span class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25 rounded-pill px-3 py-2 fw-medium">Nonaktif</span>
                                 @endif
+                                <small class="d-block text-muted mt-1">Terpakai {{ $voucher->terpakai }}{{ $voucher->kuota > 0 ? " dari {$voucher->kuota}" : ' (tanpa batas)' }}</small>
                             </td>
                             <td class="py-3 border-bottom">
                                 <div class="d-flex gap-2 flex-wrap">
@@ -102,6 +99,7 @@
                 </tbody>
             </table>
         </div>
+        <div class="px-4 pt-3">{{ $vouchers->links() }}</div>
     </div>
 </div>
 @endsection

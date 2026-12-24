@@ -12,21 +12,6 @@
         </a>
     </div>
 
-    @if (session('success'))
-        <div class="alert alert-success alert-dismissible fade show" role="alert">
-            <i class="fas fa-check-circle me-2"></i>
-            {{ session('success') }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-    @endif
-    @if (session('error'))
-        <div class="alert alert-danger alert-dismissible fade show" role="alert">
-            <i class="fas fa-exclamation-triangle me-2"></i>
-            {{ session('error') }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-    @endif
-
     @if ($errors->any())
         <div class="alert alert-danger alert-dismissible fade show" role="alert">
             <i class="fas fa-exclamation-triangle me-2"></i>
@@ -101,7 +86,7 @@
                                             </button>
 
                                             <form action="{{ route('mitra.rekening-bank.destroy', $rekening->rekening_id) }}" method="POST" class="d-inline"
-                                                  onsubmit="return confirm('Anda yakin ingin menghapus rekening {{ $rekening->nama_bank }} - {{ $rekening->nomor_rekening }}?');">
+                                                  data-konfirmasi="Anda yakin ingin menghapus rekening {{ $rekening->nama_bank }} - {{ $rekening->nomor_rekening }}?">
                                                 @csrf
                                                 @method('DELETE')
                                                 <button type="submit" class="btn btn-danger btn-sm">

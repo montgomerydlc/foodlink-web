@@ -53,15 +53,7 @@
 
                 <dt class="col-sm-3 text-muted">Status Verifikasi</dt>
                 <dd class="col-sm-9">
-                    @if($mitra->status_verifikasi == 'Pending')
-                        <span class="badge bg-warning text-dark">Pending</span>
-                    @elseif($mitra->status_verifikasi == 'Disetujui')
-                        <span class="badge bg-success">Disetujui</span>
-                    @elseif($mitra->status_verifikasi == 'Ditolak')
-                        <span class="badge bg-danger">Ditolak</span>
-                    @else
-                        <span class="badge bg-secondary">{{ $mitra->status_verifikasi }}</span>
-                    @endif
+                    @include('admin.mitra._status-verifikasi', ['status' => $mitra->status_verifikasi])
                 </dd>
 
                 <dt class="col-sm-3 text-muted">Status Akun</dt>
@@ -69,15 +61,15 @@
                     <span class="badge {{ $mitra->status_akun == 'Diblokir' ? 'bg-danger' : 'bg-success' }}">
                         {{ $mitra->status_akun }}
                     </span>
-                    @if($mitra->status_akun == 'Diblokir' && $m->alasanBlokir)
-                        <small class="d-block text-danger mt-1" style="cursor: help;" title="Alasan: {{ $m->alasanBlokir->alasan_text }}">
-                            <i class="fas fa-info-circle me-1"></i>{{ $m->alasanBlokir->alasan_text }}
+                    @if($mitra->status_akun == 'Diblokir' && $mitra->alasanBlokir)
+                        <small class="d-block text-danger mt-1" style="cursor: help;" title="Alasan: {{ $mitra->alasanBlokir->alasan_text }}">
+                            <i class="fas fa-info-circle me-1"></i>{{ $mitra->alasanBlokir->alasan_text }}
                         </small>
                     @endif
                 </dd>
 
                 <dt class="col-sm-3 text-muted">Tanggal Daftar</dt>
-                <dd class="col-sm-9">{{ $mitra->created_at->format('d M Y, H:i') }}</dd>
+                <dd class="col-sm-9">{{ $mitra->created_at->translatedFormat('d M Y, H:i') }}</dd>
 
             </dl> <!-- End .row (Description List) -->
 
@@ -91,17 +83,18 @@
                 <i class="fas fa-arrow-left me-1"></i> Kembali ke Daftar
             </a>
 
-            <!-- Tombol Aksi (Edit, dll.) -->
-            <div>
-                @if(auth()->guard('admin')->user()->role === 'SuperAdmin')
-                    <a href="{{ route('admin.mitra.edit', $mitra->mitra_id) }}" class="btn btn-primary">
-                        <i class="fas fa-edit me-1"></i> Edit Mitra Ini
-                    </a>
+            <!-- Tombol Aksi -->
+            <div class="d-flex gap-2">
+                @if ($alasanTidakBisaDihapus === null)
+                    <form action="{{ route('admin.mitra.destroy', $mitra->mitra_id) }}" method="POST"
+                          data-konfirmasi="Hapus permanen mitra {{ $mitra->nama_mitra }} beserta produk dan vouchernya? Tindakan ini tidak bisa dibatalkan.">
+                        @csrf @method('DELETE')
+                        <button type="submit" class="btn btn-outline-danger"><i class="fas fa-trash-alt me-1"></i> Hapus</button>
+                    </form>
                 @endif
-
-                {{-- Anda bisa menambahkan tombol aksi lain di sini jika perlu --}}
-                {{-- Contoh: Tombol Blokir/Aktifkan jika ingin ada di halaman detail juga --}}
-
+                <a href="{{ route('admin.mitra.edit', $mitra->mitra_id) }}" class="btn btn-primary">
+                    <i class="fas fa-edit me-1"></i> Edit Mitra Ini
+                </a>
             </div>
         </div> <!-- End .card-footer -->
 

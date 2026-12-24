@@ -6,29 +6,16 @@ use App\Http\Controllers\Controller;
 use App\Models\Admin;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
 class AdminManagementController extends Controller
 {
-    // Terapkan middleware di constructor agar hanya SuperAdmin
-    // public function __construct()
-    // {
-    //     // Hanya SuperAdmin yang bisa mengakses SEMUA method di controller ini
-    //     $this->middleware(function ($request, $next) {
-    //         if (Gate::denies('is-superadmin')) {
-    //             abort(403, 'Akses Ditolak. Hanya SuperAdmin.');
-    //         }
-    //         return $next($request);
-    //     });
-    // }
-
     public function index()
     {
         // Ambil semua admin KECUALI diri sendiri (SuperAdmin)
         $admins = Admin::where('admin_id', '!=', auth()->guard('admin')->id())
                     ->orderBy('nama_lengkap')
-                    ->get();
+                    ->paginate(20);
         return view('admin.admins.index', compact('admins')); // Pastikan nama view benar
     }
 
@@ -70,6 +57,11 @@ class AdminManagementController extends Controller
             'password' => 'nullable|string|min:8|confirmed', // Password opsional saat update
         ]);
 
+        // Kalau SuperAdmin terakhir menurunkan jabatannya sendiri, tidak ada lagi yang bisa mengembalikannya.
+        if ($admin->is(auth()->guard('admin')->user()) && $request->role !== $admin->role) {
+            return back()->withInput()->withErrors(['role' => 'Anda tidak bisa mengubah role akun Anda sendiri.']);
+        }
+
         $admin->nama_lengkap = $request->nama_lengkap;
         $admin->username = $request->username;
         $admin->role = $request->role;
@@ -89,6 +81,11 @@ class AdminManagementController extends Controller
         // Tambahkan proteksi agar tidak bisa hapus diri sendiri (opsional tapi aman)
         if ($admin->admin_id == auth()->guard('admin')->id()) {
             return back()->with('error', 'Anda tidak dapat menghapus akun Anda sendiri.');
+        }
+
+        // Uang yang tersimpan di akun ini akan ikut hilang dari pembukuan.
+        if ($admin->saldo_pemasukan > 0) {
+            return back()->with('error', 'Akun ini masih punya saldo pemasukan. Tarik dulu saldonya sebelum dihapus.');
         }
 
         $admin->delete();

@@ -21,13 +21,13 @@ class AnggotaTimController extends Controller
 
     public function store(Request $request)
     {
-        $request->validate([
+        $data = $request->validate([
             'nama' => 'required|string|max:255',
             'jabatan' => 'required|string|max:255',
             'foto_url' => 'nullable|url|max:2048',
         ]);
 
-        AnggotaTim::create($request->all());
+        AnggotaTim::create($data);
 
         return redirect()->route('admin.anggota-tim.index')->with('success', 'Anggota Tim berhasil ditambahkan.');
     }
@@ -39,13 +39,13 @@ class AnggotaTimController extends Controller
 
     public function update(Request $request, AnggotaTim $anggotaTim)
     {
-        $request->validate([
+        $data = $request->validate([
             'nama' => 'required|string|max:255',
             'jabatan' => 'required|string|max:255',
             'foto_url' => 'nullable|url|max:2048',
         ]);
 
-        $anggotaTim->update($request->all());
+        $anggotaTim->update($data);
 
         return redirect()->route('admin.anggota-tim.index')->with('success', 'Anggota Tim berhasil diperbarui.');
     }

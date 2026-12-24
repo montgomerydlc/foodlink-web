@@ -3,37 +3,44 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
 use App\Models\User;
+use App\Rules\EmailBelumTerdaftar;
+use App\Services\AkunService;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Auth; // <-- Tambahkan ini
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
+    private const POLA_TELEPON = 'regex:/^\+?[0-9][0-9 \-]{7,18}$/';
+
     /**
      * Fitur 1: Register User
      * Endpoint: POST /api/register
      */
     public function register(Request $request)
     {
-        $fields = $request->validate([
-            'nama_lengkap' => 'required|string',
-            // Validasi hanya boleh Laki-laki atau Perempuan
-            // 'jenis_kelamin' => 'nullable|in:Laki-laki,Perempuan',
-            'email' => 'required|string|unique:users,email',
-            'password' => 'required|string|confirmed|min:8'
+        $data = $request->validate([
+            'nama_lengkap' => 'required|string|max:100',
+            'email' => ['bail', 'required', 'string', 'email:rfc,filter', 'max:255', new EmailBelumTerdaftar],
+            'password' => 'required|string|confirmed|min:8',
+            // Aplikasi versi lama belum mengirim dua data ini.
+            'nomor_telepon' => ['nullable', 'string', self::POLA_TELEPON, 'unique:users,nomor_telepon'],
+            'jenis_kelamin' => 'nullable|in:Laki-laki,Perempuan',
         ]);
 
         $user = User::create([
-            'nama_lengkap' => $fields['nama_lengkap'],
-            // 'jenis_kelamin' => $fields['jenis_kelamin'], // <-- Simpan ke DB
-            'email' => $fields['email'],
-            'password_hash' => bcrypt($fields['password']),
+            'nama_lengkap' => $data['nama_lengkap'],
+            'email' => mb_strtolower($data['email']),
+            'nomor_telepon' => $data['nomor_telepon'] ?? null,
+            'jenis_kelamin' => $data['jenis_kelamin'] ?? null,
+            'password_hash' => Hash::make($data['password']),
             'poin_reward' => 0,
+            'status_akun' => 'Aktif',
         ]);
 
-        $token = $user->createToken('token-foodlink')->plainTextToken;
-        return response()->json(['user' => $user, 'token' => $token], 201);
+        return $this->denganToken($user->fresh(), 201);
     }
 
     /**
@@ -42,22 +49,42 @@ class AuthController extends Controller
      */
     public function login(Request $request)
     {
-        $fields = $request->validate([
+        $data = $request->validate([
             'email' => 'required|string|email',
-            'password' => 'required|string'
+            'password' => 'required|string',
         ]);
 
-        $user = User::where('email', $fields['email'])->first();
+        $user = User::cariDenganSandi($data['email'], $data['password']);
 
-        if (!$user || !Hash::check($fields['password'], $user->password_hash)) {
+        if (! $user) {
             return response()->json(['message' => 'Email atau Password salah'], 401);
         }
+        if (! $user->akunAktif()) {
+            return response()->json(['message' => $user->pesanTidakAktif()], 403);
+        }
 
-        $token = $user->createToken('token-foodlink')->plainTextToken;
-        return response()->json(['user' => $user, 'token' => $token], 200);
+        return $this->denganToken($user, 200);
     }
 
-    // --- FUNGSI BARU ---
+    private function denganToken(User $user, int $status)
+    {
+        return response()->json([
+            'user' => $user,
+            'token' => $user->createToken('token-foodlink')->plainTextToken,
+        ], $status);
+    }
+
+    /**
+     * Mengirim tautan atur ulang kata sandi ke email
+     * Endpoint: POST /api/forgot-password
+     */
+    public function lupaSandi(Request $request, AkunService $akun)
+    {
+        $data = $request->validate(['email' => 'required|string|email|max:255']);
+        $akun->kirimTautanReset($data['email']);
+
+        return response()->json(['message' => AkunService::PESAN_TAUTAN_RESET]);
+    }
 
     /**
      * Logout User
@@ -66,6 +93,7 @@ class AuthController extends Controller
     public function logout(Request $request)
     {
         $request->user()->currentAccessToken()->delete();
+
         return response()->json(['message' => 'Logout berhasil'], 200);
     }
 
@@ -73,55 +101,94 @@ class AuthController extends Controller
      * Melihat profil user (termasuk poin)
      * Endpoint: GET /api/profile (Middleware auth:sanctum)
      */
-    // app/Http/Controllers/Api/AuthController.php
-
     public function profile(Request $request)
     {
-        // Ambil data user dari database berdasarkan user_id token yang login
-        $user = User::where('user_id', $request->user()->user_id)->first();
-
         return response()->json([
             'message' => 'Berhasil ambil data',
-            'user' => $user, // Laravel akan otomatis menyertakan semua kolom fillable
-            'token' => null
+            'user' => $request->user(),
+            'token' => null,
         ]);
     }
 
-    // buatkan untuk update profile
+    /**
+     * Endpoint: PUT /api/profile/update
+     *
+     * Mengganti email atau kata sandi wajib menyertakan kata sandi saat ini, supaya orang
+     * yang memegang HP-nya sebentar tidak bisa mengambil alih akun.
+     */
     public function updateProfile(Request $request)
     {
         $user = $request->user();
 
-        $fields = $request->validate([
-            'nama_lengkap' => 'sometimes|required|string',
-            'jenis_kelamin' => 'sometimes|in:Laki-laki,Perempuan',
-            'email' => 'sometimes|required|string|email|unique:users,email,' . $user->user_id . ',user_id',
-            'nomor_telepon' => 'sometimes|required|string',
-            'password' => 'sometimes|required|string|confirmed|min:8'
+        $data = $request->validate([
+            'nama_lengkap' => 'sometimes|required|string|max:100',
+            'jenis_kelamin' => 'sometimes|nullable|in:Laki-laki,Perempuan',
+            'email' => ['sometimes', 'bail', 'required', 'string', 'email:rfc,filter', 'max:255', new EmailBelumTerdaftar($user->user_id)],
+            // Nomor lama yang tidak diubah tidak diperiksa ulang formatnya.
+            'nomor_telepon' => ['sometimes', 'nullable', 'string', 'max:20',
+                Rule::when($request->input('nomor_telepon') !== $user->nomor_telepon, [
+                    self::POLA_TELEPON,
+                    Rule::unique('users', 'nomor_telepon')->ignore($user->user_id, 'user_id'),
+                ])],
+            'password' => 'sometimes|required|string|confirmed|min:8',
+            'current_password' => 'sometimes|nullable|string',
         ]);
 
-        if (isset($fields['nama_lengkap'])) {
-            $user->nama_lengkap = $fields['nama_lengkap'];
+        $gantiEmail = isset($data['email']) && mb_strtolower($data['email']) !== mb_strtolower($user->email);
+        $gantiSandi = isset($data['password']);
+
+        if ($gantiEmail || $gantiSandi) {
+            $this->pastikanSandiBenar($user, $data['current_password'] ?? null);
         }
-        if (isset($fields['jenis_kelamin'])) {
-            $user->jenis_kelamin = $fields['jenis_kelamin'];
+
+        foreach (['nama_lengkap', 'jenis_kelamin', 'nomor_telepon'] as $kolom) {
+            if (isset($data[$kolom])) {
+                $user->{$kolom} = $data[$kolom];
+            }
         }
-        if (isset($fields['email'])) {
-            $user->email = $fields['email'];
+        if ($gantiEmail) {
+            $user->email = mb_strtolower($data['email']);
         }
-        if (isset($fields['nomor_telepon'])) {
-            $user->nomor_telepon = $fields['nomor_telepon'];
-        }
-        if (isset($fields['password'])) {
-            $user->password_hash = bcrypt($fields['password']);
+        if ($gantiSandi) {
+            $user->password_hash = Hash::make($data['password']);
         }
 
         $user->save();
 
+        if ($gantiSandi) {
+            // Perangkat lain yang masih memegang akun ini harus masuk lagi.
+            $user->tokens()->whereKeyNot($user->currentAccessToken()->getKey())->delete();
+        }
+
         return response()->json([
             'message' => 'Profil berhasil diperbarui',
-            'user' => $user,
-            'token' => null
+            'user' => $user->withoutRelations(),
+            'token' => null,
         ]);
+    }
+
+    /**
+     * Menghapus akun secara permanen
+     * Endpoint: POST /api/profile/hapus
+     */
+    public function hapusAkun(Request $request, AkunService $akun)
+    {
+        $data = $request->validate(['password' => 'required|string']);
+        $user = $request->user();
+
+        $this->pastikanSandiBenar($user, $data['password'], 'password');
+        $akun->hapus($user);
+
+        return response()->json(['message' => 'Akun Anda sudah dihapus.']);
+    }
+
+    private function pastikanSandiBenar(User $user, ?string $sandi, string $field = 'current_password'): void
+    {
+        if ($sandi === null || $sandi === '') {
+            throw ValidationException::withMessages([$field => 'Masukkan kata sandi saat ini untuk melanjutkan.']);
+        }
+        if (! Hash::check($sandi, $user->password_hash)) {
+            throw ValidationException::withMessages([$field => 'Kata sandi saat ini salah.']);
+        }
     }
 }

@@ -2,27 +2,34 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
+use App\Models\Admin;
 use Illuminate\Database\Seeder;
-use App\Models\Admin; // <-- Tambahkan ini
-use Illuminate\Support\Facades\Hash; // <-- Tambahkan ini
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 
 class AdminSeeder extends Seeder
 {
     /**
-     * Run the database seeds.
+     * Buat akun "superadmin" bila belum ada. Akun yang sudah ada tidak pernah diubah.
      */
     public function run(): void
     {
-        // Cari admin dengan username 'superadmin',
-        // jika tidak ada, baru buat. Ini mencegah duplikat.
-        Admin::firstOrCreate(
-            ['username' => 'superadmin'], // Kunci pencarian
-            [
-                'nama_lengkap' => 'Super Admin Utama',
-                'password_hash' => Hash::make('password12345'), // Ganti password ini!
-                'role' => 'SuperAdmin'
-            ]
-        );
+        if (Admin::where('username', 'superadmin')->exists()) {
+            return;
+        }
+
+        $sandi = config('foodlink.superadmin_password');
+        if (empty($sandi)) {
+            $sandi = Str::password(16, symbols: false);
+            $this->command?->warn("Akun admin dibuat. Username: superadmin, password: {$sandi}");
+            $this->command?->warn('Catat sekarang, password ini tidak akan ditampilkan lagi.');
+        }
+
+        Admin::create([
+            'username' => 'superadmin',
+            'nama_lengkap' => 'Super Admin Utama',
+            'password_hash' => Hash::make($sandi),
+            'role' => 'SuperAdmin',
+        ]);
     }
 }

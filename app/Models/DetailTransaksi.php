@@ -14,20 +14,17 @@ class DetailTransaksi extends Model
     protected $primaryKey = 'detail_id';
     public $timestamps = false; // Tidak ada timestamps di migrasi
 
-    /**
-     * === TAMBAHKAN INI JIKA BELUM ADA ===
-     * Izinkan field ini untuk diisi saat 'create()'
-     */
     protected $fillable = [
         'transaksi_id',
         'produk_id',
         'jumlah',
         'harga_saat_transaksi',
     ];
-    // ===================================
 
-
-    // --- RELASI (Biarkan seperti yang sudah Anda buat) ---
+    protected $casts = [
+        'jumlah' => 'integer',
+        'harga_saat_transaksi' => 'integer',
+    ];
 
     /**
      * Satu Detail Transaksi milik satu Transaksi.
@@ -38,10 +35,11 @@ class DetailTransaksi extends Model
     }
 
     /**
-     * Satu Detail Transaksi merujuk ke satu Produk.
+     * Satu Detail Transaksi merujuk ke satu Produk. Produk yang sudah diarsipkan mitra
+     * tetap harus tampil di riwayat pesanan.
      */
     public function produk()
     {
-        return $this->belongsTo(Produk::class, 'produk_id', 'produk_id');
+        return $this->belongsTo(Produk::class, 'produk_id', 'produk_id')->withTrashed();
     }
 }

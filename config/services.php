@@ -39,18 +39,13 @@ return [
         'merchant_id' => env('MIDTRANS_MERCHANT_ID'),
         'client_key' => env('MIDTRANS_CLIENT_KEY'),
         'server_key' => env('MIDTRANS_SERVER_KEY'),
-        'is_production' => env('MIDTRANS_IS_PRODUCTION', true),
+        'is_production' => filter_var(env('MIDTRANS_IS_PRODUCTION', true), FILTER_VALIDATE_BOOL),
     ],
 
     'cosmosin' => [
         'api_key' => env('COSMOS_API_KEY', env('COSMOSHUB_API_KEY')),
         'base_url' => env('COSMOS_BASE_URL', env('COSMOSHUB_BASE_URL', 'https://api.cosmosin.io/v1')),
         'model' => env('COSMOS_DEFAULT_MODEL', 'deepseek-v4-flash'),
-    ],
-
-    'cosmoshub' => [
-        'api_key' => env('COSMOS_API_KEY', env('COSMOSHUB_API_KEY')),
-        'base_url' => env('COSMOS_BASE_URL', env('COSMOSHUB_BASE_URL', 'https://api.cosmosin.io/v1')),
     ],
 
 ];

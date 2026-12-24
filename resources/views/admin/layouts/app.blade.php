@@ -16,6 +16,7 @@
             --foodlink-primary-hover: #3d9432;
             --foodlink-secondary: #f8fafc;
             --foodlink-accent: #ff6b35;
+            --sidebar-bg: #ffffff;
             --sidebar-text: #475569;
             --sidebar-text-hover: #064e3b; /* Dark emerald */
             --bg-body: #f4f8f5; /* Soft premium green-grey */
@@ -133,8 +134,14 @@
         }
         .logout-btn:hover { transform: translateY(-1px); box-shadow: 0 4px 6px rgba(239, 68, 68, 0.2); }
 
-        @media (max-width: 768px) {
-            .sidebar { min-height: auto; }
+        @media (max-width: 767.98px) {
+            .sidebar { height: auto; position: static; }
+        }
+
+        /* Lebar menu dikunci supaya tulisannya tidak terpotong di layar laptop kecil dan tablet. */
+        @media (min-width: 768px) {
+            .sidebar { flex: 0 0 256px; width: 256px; }
+            .content-wrapper { flex: 1 1 0; width: auto; min-width: 0; }
         }
     </style>
     <link href="{{ asset('css/page-transitions.css') }}" rel="stylesheet">
@@ -360,6 +367,7 @@
     @stack('modals')
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="{{ asset('js/konfirmasi.js') }}"></script>
     <script src="{{ asset('js/page-transitions.js') }}"></script>
 
     <script>

@@ -6,7 +6,7 @@
 <div class="d-flex justify-content-between align-items-center mb-4">
     <div>
         <h2 class="h3 mb-1 text-gray-800 fw-bold">Log Aktivitas Sistem</h2>
-        <p class="text-muted mb-0">Pantau semua aktivitas perubahan data oleh Admin dan SuperAdmin.</p>
+        <p class="text-muted mb-0">Pantau semua perubahan data oleh admin, mitra, dan pembeli. Kata sandi dan token selalu disensor.</p>
     </div>
 </div>
 
@@ -51,7 +51,7 @@
                 <thead class="table-light text-muted" style="font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.5px;">
                     <tr>
                         <th class="ps-4 py-3 border-0">Waktu</th>
-                        <th class="py-3 border-0">User (Admin)</th>
+                        <th class="py-3 border-0">Pengguna</th>
                         <th class="py-3 border-0">Aksi & URL</th>
                         <th class="py-3 border-0">Method</th>
                         <th class="pe-4 py-3 text-center border-0">Data Berubah</th>
@@ -62,13 +62,13 @@
                     <tr>
                         <td class="ps-4">
                             <div class="d-flex flex-column">
-                                <span class="fw-semibold text-dark">{{ $log->created_at->format('d M Y') }}</span>
+                                <span class="fw-semibold text-dark">{{ $log->created_at->translatedFormat('d M Y') }}</span>
                                 <span class="text-muted small"><i class="far fa-clock me-1"></i>{{ $log->created_at->format('H:i:s') }}</span>
                             </div>
                         </td>
                         <td>
                             <div class="d-flex align-items-center">
-                                <div class="avatar-circle bg-secondary text-white fw-bold d-flex align-items-center justify-content-center rounded-circle me-3" style="width: 40px; height: 40px; font-size: 1.1rem;">
+                                <div class="avatar-circle bg-secondary text-white fw-bold d-none d-xl-flex align-items-center justify-content-center rounded-circle me-3" style="width: 40px; height: 40px; font-size: 1.1rem;">
                                     {{ strtoupper(substr($log->user_name ?? 'G', 0, 1)) }}
                                 </div>
                                 <div>
@@ -84,7 +84,7 @@
                             <div class="mb-1">
                                 <span class="badge bg-light text-info border border-info px-2 py-1">{{ $log->action }}</span>
                             </div>
-                            <code class="text-primary bg-light px-2 py-1 rounded d-inline-block text-truncate" style="max-width: 250px;" title="{{ $log->route_url }}">{{ $log->route_url }}</code>
+                            <code class="text-primary bg-light px-2 py-1 rounded d-inline-block text-truncate" style="max-width: min(250px, 18vw);" title="{{ $log->route_url }}">{{ $log->route_url }}</code>
                         </td>
                         <td>
                             @php

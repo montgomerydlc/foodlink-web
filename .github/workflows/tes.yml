@@ -1,0 +1,58 @@
+name: Tes
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tes:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: foodlink_tes
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: gd, intl, pdo_pgsql, pdo_sqlite, zip
+          coverage: none
+
+      - run: composer install --no-interaction --prefer-dist --no-progress
+
+      # Gagal bila ada paket dengan celah keamanan yang sudah diketahui.
+      - run: composer audit
+
+      - name: Tes di SQLite
+        run: vendor/bin/phpunit
+
+      - name: Tes di Postgres, seperti di server
+        run: vendor/bin/phpunit
+        env:
+          TES_POSTGRES: 5432
+
+  tampilan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Bukan "npm run build": skrip itu juga membuat cache konfigurasi untuk server.
+      - run: npx vite build

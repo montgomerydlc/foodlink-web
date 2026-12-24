@@ -4,8 +4,9 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\MitraVoucher;
+use App\Services\VoucherService;
+use App\Support\Waktu;
 use Illuminate\Http\Request;
-use Carbon\Carbon;
 
 class VoucherController extends Controller
 {
@@ -14,97 +15,74 @@ class VoucherController extends Controller
      */
     public function index(Request $request)
     {
-        $now = Carbon::now();
+        $data = $request->validate(['mitra_id' => 'nullable|integer']);
 
-        $query = MitraVoucher::with([
-            'mitra:mitra_id,nama_mitra,logo_mitra',
-            'produk:produk_id,nama_produk'
-        ])
-        ->where('status', 'aktif')
-        ->where('kuota', '>=', 0) // Mendukung kuota > 0 maupun kuota 0 (unlimited)
-        ->where('tanggal_mulai', '<=', $now)
-        ->where('tanggal_selesai', '>=', $now);
-
-        // Filter berdasarkan ID Mitra / Toko jika dikirimkan oleh Android App
-        if ($request->has('mitra_id') && !empty($request->mitra_id)) {
-            $query->where('mitra_id', $request->mitra_id);
-        }
-
-        $vouchers = $query->latest()->get();
+        $vouchers = MitraVoucher::berlaku()
+            ->with(['mitra:mitra_id,nama_mitra,logo_mitra', 'produk:produk_id,nama_produk'])
+            ->whereHas('mitra', fn ($mitra) => $mitra->aktifDanTerverifikasi())
+            ->when($data['mitra_id'] ?? null, fn ($q, $id) => $q->where('mitra_id', $id))
+            ->latest()
+            ->limit(config('foodlink.maks_daftar'))
+            ->get();
 
         return response()->json([
             'success' => true,
             'message' => 'Daftar voucher berhasil diambil',
-            'data'    => $vouchers
-        ], 200);
+            'data' => $vouchers->map(fn (MitraVoucher $voucher) => $this->bentuk($voucher)),
+        ]);
     }
 
     /**
-     * Mengecek & memvalidasi kode voucher saat checkout di Android App
+     * Mengecek & memvalidasi kode voucher. Total akhirnya tetap dihitung ulang saat checkout.
      */
-    public function cekVoucher(Request $request)
+    public function cekVoucher(Request $request, VoucherService $layanan)
     {
-        $request->validate([
-            'kode_voucher'  => 'required|string',
-            'mitra_id'      => 'required|integer',
-            'total_belanja' => 'nullable|numeric|min:0',
+        $data = $request->validate([
+            'kode_voucher' => 'required|string|max:50',
+            'mitra_id' => 'required|integer',
+            'total_belanja' => 'nullable|numeric|min:0|max:99999999',
         ]);
 
-        $now = Carbon::now();
+        $voucher = $layanan->cari($data['kode_voucher'], (int) $data['mitra_id']);
 
-        $voucher = MitraVoucher::where('kode_voucher', $request->kode_voucher)
-            ->where('mitra_id', $request->mitra_id)
-            ->where('status', 'aktif')
-            ->first();
-
-        if (!$voucher) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Kode voucher tidak valid atau tidak tersedia untuk toko ini.'
-            ], 404);
-        }
-
-        if ($voucher->kuota < 0) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Kuota voucher telah habis.'
-            ], 400);
-        }
-
-        if ($voucher->tanggal_mulai > $now || $voucher->tanggal_selesai < $now) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Voucher sudah kadaluwarsa atau belum berlaku.'
-            ], 400);
-        }
-
-        if ($request->filled('total_belanja') && $request->total_belanja < $voucher->minimal_belanja) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Total belanja belum mencapai minimum transaksi (Rp ' . number_format($voucher->minimal_belanja, 0, ',', '.') . ').'
-            ], 400);
-        }
-
-        // Hitung perkiraan nilai potongan diskon
         $potongan = 0;
-        if ($request->filled('total_belanja')) {
-            if ($voucher->tipe_potongan === 'persentase') {
-                $potongan = ($request->total_belanja * $voucher->nilai_potongan) / 100;
-            } else {
-                $potongan = $voucher->nilai_potongan;
-            }
-
-            if ($potongan > $request->total_belanja) {
-                $potongan = $request->total_belanja;
-            }
+        if (isset($data['total_belanja'])) {
+            $total = (int) round($data['total_belanja']);
+            $layanan->pastikanMinimal($voucher, $total);
+            $potongan = $layanan->potongan($voucher, $total);
         }
 
         return response()->json([
             'success' => true,
             'message' => 'Voucher valid dan dapat digunakan',
-            'data'    => array_merge($voucher->toArray(), [
-                'nominal_potongan_dihitung' => $potongan
-            ])
-        ], 200);
+            'data' => $this->bentuk($voucher->load(['mitra', 'produk'])) + ['nominal_potongan_dihitung' => $potongan],
+        ]);
+    }
+
+    private function bentuk(MitraVoucher $voucher): array
+    {
+        return [
+            'id' => $voucher->id,
+            'mitra_id' => $voucher->mitra_id,
+            'nama_voucher' => $voucher->nama_voucher,
+            'kode_voucher' => $voucher->kode_voucher,
+            'tipe_potongan' => $voucher->tipe_potongan,
+            // Teks dengan dua desimal, sesuai yang dibaca aplikasi versi lama.
+            'nilai_potongan' => number_format($voucher->nilai_potongan, 2, '.', ''),
+            'alokasi' => $voucher->alokasi,
+            'produk_id' => $voucher->produk_id,
+            'minimal_belanja' => $voucher->minimal_belanja,
+            'kuota' => $voucher->kuota,
+            'sisa_kuota' => $voucher->sisaKuota(),
+            'tanggal_mulai' => Waktu::api($voucher->tanggal_mulai),
+            'tanggal_selesai' => Waktu::api($voucher->tanggal_selesai),
+            'status' => $voucher->status,
+            'mitra' => $voucher->mitra ? [
+                'mitra_id' => $voucher->mitra->mitra_id,
+                'nama_mitra' => $voucher->mitra->nama_mitra,
+                'logo_mitra' => $voucher->mitra->urlLogo(),
+            ] : null,
+            'produk' => $voucher->produk?->only(['produk_id', 'nama_produk']),
+        ];
     }
 }

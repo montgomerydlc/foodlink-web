@@ -63,6 +63,7 @@
                             </tr>
 
                             <!-- [MODAL] Hapus Admin -->
+                            @push('modals')
                             @if(auth()->guard('admin')->id() != $admin->admin_id)
                             <div class="modal fade" id="deleteAdminModal-{{ $admin->admin_id }}" tabindex="-1" aria-labelledby="deleteAdminModalLabel-{{ $admin->admin_id }}" aria-hidden="true">
                                 <div class="modal-dialog modal-dialog-centered">
@@ -101,6 +102,7 @@
                                 </div>
                             </div>
                             @endif
+                            @endpush
                             <!-- [AKHIR MODAL] -->
 
                         @empty
@@ -114,6 +116,8 @@
                     </tbody>
                 </table>
             </div> <!-- End .table-responsive -->
+
+            {{ $admins->links() }}
         </div> <!-- End .card-body -->
     </div> <!-- End .card -->
 @endsection

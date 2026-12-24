@@ -3,68 +3,145 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\Mitra;
+use App\Models\AlasanBlokirOption;
 use App\Models\KategoriUsaha;
-use App\Models\AlasanBlokirOption; // <-- Tambahkan ini
+use App\Models\Mitra;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 
 class MitraVerificationController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        $mitra = Mitra::with(['kategoriUsaha', 'alasanBlokir']) // Eager load relasi
-            ->orderByRaw("CASE WHEN status_verifikasi = 'Pending' THEN 1 ELSE 0 END DESC")
-            ->orderBy('created_at', 'desc')
-            ->get();
+        $cari = trim((string) $request->query('cari', ''));
+
+        $mitra = Mitra::with(['kategoriUsaha', 'alasanBlokir'])
+            ->when($cari !== '', fn ($q) => $q->where(fn ($q) => $q
+                ->whereLike('nama_mitra', "%{$cari}%")
+                ->orWhereLike('email_bisnis', "%{$cari}%")
+                ->orWhereLike('nomor_telepon', "%{$cari}%")))
+            // Yang menunggu verifikasi selalu di urutan teratas
+            ->orderByRaw("CASE WHEN status_verifikasi = 'Pending' THEN 0 ELSE 1 END")
+            ->orderByDesc('created_at')
+            ->paginate(20)
+            ->withQueryString();
+
         // Ambil juga pilihan alasan untuk dropdown di view
         $alasanBlokirOptions = AlasanBlokirOption::orderBy('alasan_text')->get();
 
-        return view('admin.mitra.index', compact('mitra', 'alasanBlokirOptions')); // Kirim $alasanBlokirOptions
+        return view('admin.mitra.index', compact('mitra', 'alasanBlokirOptions'));
     }
 
-    public function show(Mitra $mitra){ return view('admin.mitra.show', compact('mitra')); }
-    public function edit(Mitra $mitra){ $kategoriUsaha = KategoriUsaha::orderBy('nama_kategori')->get(); return view('admin.mitra.edit', compact('mitra', 'kategoriUsaha')); }
-    public function update(Request $request, Mitra $mitra){
-        $validatedData = $request->validate([
+    public function show(Mitra $mitra)
+    {
+        $mitra->load(['kategoriUsaha', 'alasanBlokir']);
+
+        return view('admin.mitra.show', ['mitra' => $mitra, 'alasanTidakBisaDihapus' => $this->alasanTidakBisaDihapus($mitra)]);
+    }
+
+    public function edit(Mitra $mitra)
+    {
+        $kategoriUsaha = KategoriUsaha::orderBy('nama_kategori')->get();
+
+        return view('admin.mitra.edit', compact('mitra', 'kategoriUsaha'));
+    }
+
+    public function update(Request $request, Mitra $mitra)
+    {
+        $data = $request->validate([
             'nama_mitra' => 'required|string|max:255',
-            // PERBAIKAN DI BAWAH INI:
-            // 1. Ubah 'mitras' menjadi 'mitra' (nama tabel)
-            // 2. Ubah 'email' menjadi 'email_bisnis' (nama kolom)
-            'email_bisnis' => 'required|email|max:255|unique:mitra,email_bisnis,' . $mitra->mitra_id . ',mitra_id',
+            'email_bisnis' => 'required|email:rfc,filter|max:255|unique:mitra,email_bisnis,' . $mitra->mitra_id . ',mitra_id',
             'nomor_telepon' => 'required|string|max:20',
             'alamat' => 'required|string|max:500',
             'kategori_usaha_id' => 'required|integer|exists:kategori_usaha,kategori_usaha_id',
-            // Tambahkan validasi untuk field lain jika diperlukan (misal: deskripsi)
             'deskripsi' => 'nullable|string',
+            'password_baru' => 'nullable|string|min:8|confirmed',
         ]);
 
-        // Opsional: Cek jika ada password baru di request (karena di view ada input password)
-        if ($request->filled('password_baru')) {
-            $request->validate([
-                'password_baru' => 'confirmed|min:6', // Pastikan di view name-nya password_baru_confirmation
-            ]);
-            $mitra->password = Hash::make($request->password_baru);
+        if (! empty($data['password_baru'])) {
+            $mitra->password_hash = Hash::make($data['password_baru']);
         }
+        unset($data['password_baru']);
 
-        $mitra->fill($validatedData);
+        $mitra->fill($data);
         $mitra->save();
 
         return redirect()->route('admin.mitra.index')->with('success', 'Data Mitra berhasil diupdate.');
     }
-    public function destroy(Mitra $mitra){ /* ... kode destroy ... */ }
-    public function verify(Mitra $mitra){ $mitra->status_verifikasi = 'Verified'; $mitra->save(); return redirect()->route('admin.mitra.index')->with('success', $mitra->nama_mitra . ' berhasil diverifikasi.'); }
-    public function reject(Mitra $mitra){ $mitra->status_verifikasi = 'Rejected'; $mitra->save(); return redirect()->route('admin.mitra.index')->with('success', $mitra->nama_mitra . ' berhasil ditolak.'); }
+
+    /**
+     * Hapus mitra beserta produk dan vouchernya. Hanya untuk pendaftaran yang belum pernah
+     * bertransaksi, karena menghapus mitra ikut menghapus seluruh riwayat pesanannya.
+     */
+    public function destroy(Mitra $mitra)
+    {
+        $alasan = $this->alasanTidakBisaDihapus($mitra);
+
+        if ($alasan !== null) {
+            return redirect()->route('admin.mitra.show', $mitra)->with('error', $alasan);
+        }
+
+        $nama = $mitra->nama_mitra;
+
+        DB::transaction(function () use ($mitra) {
+            foreach ($mitra->produk()->withTrashed()->get() as $produk) {
+                $produk->hapusBerkasFoto();
+                $produk->forceDelete();
+            }
+
+            $mitra->rekeningBanks()->delete();
+            $mitra->delete();
+        });
+
+        if ($mitra->logo_mitra && ! str_starts_with($mitra->logo_mitra, 'data:image')) {
+            rescue(fn () => Storage::delete($mitra->logo_mitra));
+        }
+
+        return redirect()->route('admin.mitra.index')->with('success', "Mitra {$nama} berhasil dihapus.");
+    }
+
+    private function alasanTidakBisaDihapus(Mitra $mitra): ?string
+    {
+        return match (true) {
+            $mitra->transaksi()->exists() => 'Mitra ini sudah punya transaksi, jadi tidak bisa dihapus. Gunakan Blokir untuk menonaktifkannya.',
+            $mitra->saldo_pemasukan > 0 => 'Mitra ini masih punya saldo, jadi tidak bisa dihapus.',
+            $mitra->penarikanDana()->exists() => 'Mitra ini punya riwayat penarikan dana, jadi tidak bisa dihapus.',
+            default => null,
+        };
+    }
+
+    public function verify(Mitra $mitra)
+    {
+        $mitra->status_verifikasi = 'Verified';
+        $mitra->save();
+
+        return redirect()->route('admin.mitra.index')->with('success', $mitra->nama_mitra . ' berhasil diverifikasi.');
+    }
+
+    public function reject(Mitra $mitra)
+    {
+        $mitra->status_verifikasi = 'Rejected';
+        $mitra->save();
+
+        return redirect()->route('admin.mitra.index')->with('success', $mitra->nama_mitra . ' berhasil ditolak.');
+    }
 
     /**
      * Blokir akun Mitra dengan memilih alasan.
      */
     public function block(Request $request, Mitra $mitra)
     {
-        $request->validate(['alasan_blokir_option_id' => 'required|integer|exists:alasan_blokir_options,alasan_id'], [ /* ... pesan error ... */ ]);
+        $data = $request->validate(
+            ['alasan_blokir_option_id' => 'required|integer|exists:alasan_blokir_options,alasan_id'],
+            ['alasan_blokir_option_id.required' => 'Anda harus memilih alasan pemblokiran.']
+        );
+
         $mitra->status_akun = 'Diblokir';
-        $mitra->alasan_blokir_option_id = $request->input('alasan_blokir_option_id'); // Simpan ID alasan
+        $mitra->alasan_blokir_option_id = $data['alasan_blokir_option_id'];
         $mitra->save();
+
         return redirect()->route('admin.mitra.index')->with('success', 'Akun ' . $mitra->nama_mitra . ' berhasil diblokir.');
     }
 
@@ -74,8 +151,9 @@ class MitraVerificationController extends Controller
     public function unblock(Mitra $mitra)
     {
         $mitra->status_akun = 'Aktif';
-        $mitra->alasan_blokir_option_id = null; // Hapus ID alasan
+        $mitra->alasan_blokir_option_id = null;
         $mitra->save();
+
         return redirect()->route('admin.mitra.index')->with('success', 'Akun ' . $mitra->nama_mitra . ' berhasil diaktifkan kembali.');
     }
 }

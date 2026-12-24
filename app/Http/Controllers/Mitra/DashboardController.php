@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use App\Models\DetailTransaksi; // <-- Import Model Detail Transaksi
 use App\Models\MitraNotifikasi;
+use App\Models\Transaksi;
 
 class DashboardController extends Controller
 {
@@ -29,7 +30,7 @@ class DashboardController extends Controller
             $penjualanTerbaru = DetailTransaksi::select('detail_transaksi.*')
                 ->join('transaksi', 'detail_transaksi.transaksi_id', '=', 'transaksi.transaksi_id')
                 ->where('transaksi.mitra_id', $mitra->mitra_id)
-                ->whereIn('transaksi.status_pemesanan', ['paid', 'Paid', 'PAID', 'selesai', 'Selesai', 'SELESAI'])
+                ->whereIn('transaksi.status_pemesanan', Transaksi::LUNAS)
                 ->with(['produk', 'transaksi']) // Eager load agar tidak N+1 Query
                 ->orderBy('transaksi.waktu_pemesanan', 'desc')
                 ->limit(5)

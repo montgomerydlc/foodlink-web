@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\SuperAdmin;
 
+use App\Exceptions\AturanBisnisException;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -10,122 +11,96 @@ use App\Models\LogKeuangan;
 use App\Models\PenarikanDana;
 use App\Models\Admin;
 use App\Models\RekeningBank;
-use App\Models\Transaksi; // <-- WAJIB: Import Model Transaksi
+use App\Models\Transaksi;
 use Illuminate\Validation\Rule;
 
 class PemasukanController extends Controller
 {
     public function index()
     {
-        // 1. Ambil Admin yang Sedang Login
         $admin = Auth::guard('admin')->user();
+        $selesai = fn () => Transaksi::where('status_pemesanan', Transaksi::SELESAI);
 
-        // 2. Ambil Saldo Saat Ini (Real Money di Dompet Admin)
-        $saldoSaatIni = $admin->saldo_pemasukan;
+        return view('superadmin.pemasukan.index', [
+            // Saldo yang bisa ditarik
+            'saldoSaatIni' => $admin->saldo_pemasukan,
 
-        // 3. HITUNG TOTAL PEMASUKAN BERSIH (Dari Transaksi Selesai)
-        // Rumus: Total Biaya Layanan User + Total Potongan Mitra
+            // Pemasukan bersih = biaya layanan dari pembeli + potongan dari mitra
+            'totalPemasukan' => $selesai()->sum('biaya_layanan_user') + $selesai()->sum('potongan_pajak_mitra'),
 
-        $totalBiayaLayanan = Transaksi::whereIn('status_pemesanan', ['selesai', 'Selesai', 'SELESAI'])
-                                      ->sum('biaya_layanan_user');
+            // Titipan pajak dari pembeli. Bukan pendapatan, jadi tidak masuk saldo di atas.
+            'totalPpn' => $selesai()->sum('biaya_ppn_user'),
 
-        $totalPotonganMitra = Transaksi::whereIn('status_pemesanan', ['selesai', 'Selesai', 'SELESAI'])
-                                       ->sum('potongan_pajak_mitra');
+            'totalDitarik' => $admin->penarikanDana()->where('status', 'Selesai')->sum('jumlah'),
 
-        $totalPemasukan = $totalBiayaLayanan + $totalPotonganMitra;
+            'riwayatPenarikan' => $admin->penarikanDana()->with('rekeningBank')->latest()
+                ->paginate(10, ['*'], 'hal_penarikan')->withQueryString(),
 
-        // 4. Hitung Total yang Sudah Ditarik Admin (Withdrawal)
-        $totalDitarik = $admin->penarikanDana()
-                              ->where('status', 'Selesai')
-                              ->sum('jumlah');
+            'rekeningBank' => $admin->rekeningBanks,
 
-        // 5. Data Pendukung Tampilan (Riwayat & Rekening)
-        $riwayatPenarikan = $admin->penarikanDana()
-                                  ->with('rekeningBank')
-                                  ->orderBy('created_at', 'desc')
-                                  ->get();
-
-        $rekeningBank = $admin->rekeningBanks;
-
-        $rincianPemasukan = $admin->logKeuangan()
-                                  ->with(['transaksi.user', 'penarikanDana'])
-                                  ->orderBy('created_at', 'desc')
-                                  ->get();
-
-        return view('superadmin.pemasukan.index', compact(
-            'saldoSaatIni',
-            'totalPemasukan',
-            'totalDitarik',
-            'riwayatPenarikan',
-            'rekeningBank',
-            'rincianPemasukan'
-        ));
+            'rincianPemasukan' => $admin->logKeuangan()
+                ->with(['transaksi.user', 'penarikanDana'])
+                ->orderByDesc('created_at')->orderByDesc('id')
+                ->paginate(15, ['*'], 'hal_mutasi')->withQueryString(),
+        ]);
     }
 
     public function storePenarikan(Request $request)
     {
-        $admin = Auth::guard('admin')->user();
+        $adminId = Auth::guard('admin')->id();
 
-        $request->validate([
-            'jumlah' => [
-                'required', 'integer', 'min:20000',
-                'max:' . $admin->saldo_pemasukan,
-            ],
+        $data = $request->validate([
+            'jumlah' => ['required', 'integer', 'min:20000'],
             'rekening_bank_id' => [
                 'required', 'integer',
-                Rule::exists('rekening_bank', 'rekening_id')->where(function ($query) use ($admin) {
-                    $query->where('rekeningable_id', $admin->admin_id)
-                          ->where('rekeningable_type', Admin::class);
-                }),
-            ]
+                Rule::exists('rekening_bank', 'rekening_id')
+                    ->where('rekeningable_id', $adminId)
+                    ->where('rekeningable_type', Admin::class),
+            ],
         ], [
-            'jumlah.max' => 'Jumlah penarikan melebihi saldo Anda yang tersedia.',
-            'rekening_bank_id.exists' => 'Rekening bank yang dipilih tidak valid.'
+            'rekening_bank_id.exists' => 'Rekening bank yang dipilih tidak valid.',
         ]);
 
         try {
-            DB::transaction(function () use ($request, $admin) {
-                $jumlah = $request->input('jumlah');
-                $rekeningId = $request->input('rekening_bank_id');
+            DB::transaction(function () use ($data, $adminId) {
+                $jumlah = $data['jumlah'];
+                $rekening = RekeningBank::lockForUpdate()->findOrFail($data['rekening_bank_id']);
+                $admin = Admin::lockForUpdate()->findOrFail($adminId);
 
-                // Lock Rekening & Admin Saldo
-                $rekening = RekeningBank::lockForUpdate()->find($rekeningId);
-                $admin = Admin::lockForUpdate()->find($admin->admin_id); // Re-lock admin
+                // Diperiksa setelah saldo dikunci, supaya dua permintaan bersamaan tidak membuatnya minus.
+                if ($jumlah > $admin->saldo_pemasukan) {
+                    throw new AturanBisnisException('Jumlah penarikan melebihi saldo Anda yang tersedia.');
+                }
 
-                // Kurangi Saldo Admin
                 $admin->decrement('saldo_pemasukan', $jumlah);
 
                 // Tambah Saldo Rekening (Simulasi Transfer)
                 $rekening->increment('saldo', $jumlah);
 
-                // Catat Penarikan
                 $penarikan = PenarikanDana::create([
                     'penarikanable_id' => $admin->admin_id,
                     'penarikanable_type' => Admin::class,
-                    'rekening_bank_id' => $rekeningId,
+                    'rekening_bank_id' => $rekening->rekening_id,
                     'jumlah' => $jumlah,
                     'potongan_pajak' => 0, // SuperAdmin tidak kena pajak
                     'status' => 'Selesai',
-                    'catatan_admin' => 'Penarikan oleh SuperAdmin.'
+                    'catatan_admin' => 'Penarikan oleh SuperAdmin.',
                 ]);
 
-                // WAJIB: Catat Log Keuangan (Uang Keluar) agar rincian balance
                 LogKeuangan::create([
                     'penerima_type' => Admin::class,
                     'penerima_id' => $admin->admin_id,
-                    'penarikan_dana_id' => $penarikan->penarikan_id, // Link ke penarikan
+                    'penarikan_id' => $penarikan->penarikan_id,
                     'tipe' => 'penarikan_saldo',
-                    'jumlah' => -($jumlah), // Minus karena uang keluar
-                    'keterangan' => 'Penarikan ke ' . $rekening->nama_bank
+                    'jumlah' => -$jumlah, // Minus karena uang keluar
+                    'keterangan' => 'Penarikan ke ' . $rekening->nama_bank,
                 ]);
-            });
-
-            return redirect()->route('admin.pemasukan.index')
-                            ->with('success', 'Penarikan dana sebesar ' . number_format($request->input('jumlah')) . ' Poin berhasil.');
-
-        } catch (\Exception $e) {
-            return redirect()->route('admin.pemasukan.index')
-                            ->with('error', 'Gagal memproses penarikan: ' . $e->getMessage());
+            }, 3);
+        } catch (AturanBisnisException $e) {
+            return back()->withErrors(['jumlah' => $e->getMessage()])->withInput();
         }
+
+        return redirect()->route('admin.pemasukan.index')
+            ->with('success', 'Penarikan dana sebesar ' . number_format($data['jumlah'], 0, ',', '.') . ' Poin berhasil.');
     }
 }

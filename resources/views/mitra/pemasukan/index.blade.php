@@ -1,31 +1,12 @@
 @extends('mitra.layouts.app')
-{{-- Sesuaikan dengan layout Mitra Anda --}}
 
 @section('title', 'Manajemen Pemasukan')
-
-{{-- CSS untuk DataTables --}}
-@section('styles')
-    <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css">
-    <style>
-        /* Perbaikan kecil agar tab DataTables pas */
-        .tab-content {
-            padding-top: 1rem;
-        }
-    </style>
-@endsection
 
 @section('content')
 
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h2 class="h3 mb-0 text-gray-800">Manajemen Pemasukan</h2>
     </div>
-    @if (session('success'))
-        <div class="alert alert-success alert-dismissible fade show" role="alert">
-            <i class="fas fa-check-circle me-2"></i>
-            {{ session('success') }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-    @endif
     @if ($errors->any())
         <div class="alert alert-danger alert-dismissible fade show" role="alert">
             <i class="fas fa-exclamation-triangle me-2"></i>
@@ -38,6 +19,9 @@
             <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
         </div>
     @endif
+    {{-- Pindah halaman rincian tidak boleh melempar kembali ke tab pertama. --}}
+    @php $bukaRincian = request()->has('hal_transaksi'); @endphp
+
     <div class="row">
         <div class="col-lg-5">
             <div class="card shadow-sm border-0 mb-4">
@@ -45,15 +29,15 @@
                     <h6 class="m-0 font-weight-bold text-primary">Saldo Anda</h6>
                 </div>
                 <div class="card-body">
-                    <h1 class="display-4 text-gray-800">{{ number_format($saldoSaatIni) }} Poin</h1>
+                    <h1 class="display-6 fw-bold text-gray-800">{{ number_format($saldoSaatIni, 0, ',', '.') }} Poin</h1>
                     <hr>
                     <div class="d-flex justify-content-between">
                         <span class="text-muted">Total Pemasukan Bersih</span>
-                        <strong>{{ number_format($totalPemasukan) }} Poin</strong>
+                        <strong>{{ number_format($totalPemasukan, 0, ',', '.') }} Poin</strong>
                     </div>
                     <div class="d-flex justify-content-between">
                         <span class="text-muted">Total Telah Ditarik</span>
-                        <strong class="text-danger">- {{ number_format($totalDitarik) }} Poin</strong>
+                        <strong class="text-danger">- {{ number_format($totalDitarik, 0, ',', '.') }} Poin</strong>
                     </div>
                 </div>
             </div>
@@ -69,7 +53,7 @@
                             <input type="number" name="jumlah" id="jumlah" class="form-control"
                                    max="{{ $saldoSaatIni }}" min="20000"
                                    placeholder="Min. 20.000" required>
-                            <div class="form-text">Saldo tersedia: {{ number_format($saldoSaatIni) }} Poin</div>
+                            <div class="form-text">Saldo tersedia: {{ number_format($saldoSaatIni, 0, ',', '.') }} Poin</div>
                         </div>
                         <div class="mb-3">
                             <label for="rekening_bank_id" class="form-label">Tarik Ke Rekening</label>
@@ -102,23 +86,23 @@
                 <div class="card-header bg-white border-0 py-3">
                     <ul class="nav nav-tabs card-header-tabs" id="pemasukanTab" role="tablist">
                         <li class="nav-item" role="presentation">
-                            <button class="nav-link active" id="riwayat-tab" data-bs-toggle="tab" data-bs-target="#riwayat-penarikan-tab-pane" type="button" role="tab" aria-controls="riwayat-penarikan-tab-pane" aria-selected="true">
+                            <button class="nav-link {{ $bukaRincian ? '' : 'active' }}" id="riwayat-tab" data-bs-toggle="tab" data-bs-target="#riwayat-penarikan-tab-pane" type="button" role="tab" aria-controls="riwayat-penarikan-tab-pane" aria-selected="{{ $bukaRincian ? 'false' : 'true' }}">
                                 Riwayat Penarikan
                             </button>
                         </li>
                         <li class="nav-item" role="presentation">
-                            <button class="nav-link" id="rincian-tab" data-bs-toggle="tab" data-bs-target="#rincian-transaksi-tab-pane" type="button" role="tab" aria-controls="rincian-transaksi-tab-pane" aria-selected="false">
+                            <button class="nav-link {{ $bukaRincian ? 'active' : '' }}" id="rincian-tab" data-bs-toggle="tab" data-bs-target="#rincian-transaksi-tab-pane" type="button" role="tab" aria-controls="rincian-transaksi-tab-pane" aria-selected="{{ $bukaRincian ? 'true' : 'false' }}">
                                 Rincian Pemasukan
                             </button>
                         </li>
                     </ul>
                 </div>
                 <div class="card-body">
-                    <div class="tab-content" id="pemasukanTabContent">
+                    <div class="tab-content pt-3" id="pemasukanTabContent">
 
-                        <div class="tab-pane fade show active" id="riwayat-penarikan-tab-pane" role="tabpanel" aria-labelledby="riwayat-tab" tabindex="0">
+                        <div class="tab-pane fade {{ $bukaRincian ? '' : 'show active' }}" id="riwayat-penarikan-tab-pane" role="tabpanel" aria-labelledby="riwayat-tab" tabindex="0">
                             <div class="table-responsive">
-                                <table class="table table-sm table-striped" id="riwayatPenarikanTable" style="width:100%">
+                                <table class="table table-sm table-striped" style="width:100%">
                                     <thead class="table-light">
                                         <tr>
                                             <th>Tanggal</th>
@@ -130,15 +114,13 @@
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        @foreach ($riwayatPenarikan as $penarikan)
+                                        @forelse ($riwayatPenarikan as $penarikan)
                                             <tr>
-                                                <td>{{ $penarikan->created_at->format('d M Y') }}</td>
-                                                <td>{{ number_format($penarikan->jumlah) }}</td>
-                                                <td class="text-danger">- {{ number_format($penarikan->potongan_pajak) }}</td>
-                                                <td class="fw-bold">{{ number_format($penarikan->jumlah - $penarikan->potongan_pajak) }}</td>
+                                                <td>{{ $penarikan->created_at->translatedFormat('d M Y') }}</td>
+                                                <td>{{ number_format($penarikan->jumlah, 0, ',', '.') }}</td>
+                                                <td class="text-danger">- {{ number_format($penarikan->potongan_pajak, 0, ',', '.') }}</td>
+                                                <td class="fw-bold">{{ number_format($penarikan->jumlah - $penarikan->potongan_pajak, 0, ',', '.') }}</td>
                                                 <td class="small">{{ $penarikan->rekeningBank->nama_bank }} - {{ $penarikan->rekeningBank->nomor_rekening }}</td>
-
-                                                {{-- === PERUBAHAN DI SINI === --}}
                                                 <td>
                                                     @if($penarikan->status == 'Pending')
                                                         <span class="badge bg-warning text-dark">Pending</span>
@@ -156,63 +138,62 @@
                                                         <span class="badge bg-secondary">{{ $penarikan->status }}</span>
                                                     @endif
                                                 </td>
-                                                {{-- === AKHIR PERUBAHAN === --}}
                                             </tr>
-                                        @endforeach
+                                        @empty
+                                            <tr><td colspan="6" class="text-center text-muted py-4">Belum ada riwayat penarikan.</td></tr>
+                                        @endforelse
                                     </tbody>
                                 </table>
                             </div>
+                            {{ $riwayatPenarikan->links() }}
                         </div>
 
-                        <div class="tab-pane fade" id="rincian-transaksi-tab-pane" role="tabpanel" aria-labelledby="rincian-tab" tabindex="0">
+                        <div class="tab-pane fade {{ $bukaRincian ? 'show active' : '' }}" id="rincian-transaksi-tab-pane" role="tabpanel" aria-labelledby="rincian-tab" tabindex="0">
                             <div class="table-responsive">
-                                <table class="table table-striped" id="rincianTransaksiTable" style="width:100%">
+                                <table class="table table-striped" style="width:100%">
                                     <thead class="table-light">
                                         <tr>
                                             <th>Waktu</th>
                                             <th>Pembeli</th>
                                             <th>Status</th>
-                                            <th>Total Penjualan (A)</th>
-                                            <th>Potongan Pajak 0.5% (B)</th>
-                                            <th>Pemasukan Bersih (A - B)</th>
+                                            <th class="text-end">Penjualan (A)</th>
+                                            <th class="text-end">Voucher Anda (B)</th>
+                                            <th class="text-end">Potongan FoodLink (C)</th>
+                                            <th class="text-end">Pemasukan Bersih (A - B - C)</th>
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        @foreach ($rincianTransaksi as $tx)
+                                        @forelse ($rincianTransaksi as $tx)
                                             @php
-                                                // Logika Fallback (Tidak Berubah)
-                                                $totalPoin = $tx->total_harga_poin;
-                                                $pendapatanBersih = $tx->pendapatan_bersih_mitra;
-                                                $potonganPajak = $tx->potongan_pajak_mitra;
-
-                                                if ($pendapatanBersih <= 0 && $totalPoin > 0 && $tx->status_pemesanan != 'batal') {
-                                                    $potonganPajak = (int) ceil($totalPoin * 0.005);
-                                                    $pendapatanBersih = $totalPoin - $potonganPajak;
-                                                } elseif ($tx->status_pemesanan == 'batal') {
-                                                    $potonganPajak = 0;
-                                                    $pendapatanBersih = 0;
-                                                }
+                                                // Pesanan lama dari sebelum pembagian hasil dihitung saat checkout.
+                                                $belumDihitung = $tx->pendapatan_bersih_mitra <= 0 && $tx->total_harga_poin > $tx->potongan_voucher;
                                             @endphp
                                             <tr>
-                                                <td>{{ $tx->waktu_pemesanan->format('d M Y, H:i') }}</td>
+                                                <td class="text-nowrap">{{ $tx->waktu_pemesanan->translatedFormat('d M Y, H:i') }}</td>
                                                 <td>{{ $tx->user->nama_lengkap ?? 'User Dihapus' }}</td>
                                                 <td>
-                                                    @if(strtolower($tx->status_pemesanan) == 'selesai')
+                                                    @if ($tx->status_pemesanan === \App\Models\Transaksi::SELESAI)
                                                         <span class="badge bg-success">Selesai</span>
-                                                    @elseif(strtolower($tx->status_pemesanan) == 'batal')
-                                                        <span class="badge bg-danger">Dibatalkan</span>
                                                     @else
-                                                        <span class="badge bg-warning text-dark">Belum Diambil</span>
+                                                        <span class="badge bg-warning text-dark" title="Saldo bertambah setelah pesanan diambil">Belum Diambil</span>
                                                     @endif
                                                 </td>
-                                                <td>{{ number_format($totalPoin) }}</td>
-                                                <td class="text-danger">- {{ number_format($potonganPajak) }}</td>
-                                                <td class="fw-bold">{{ number_format($pendapatanBersih) }}</td>
+                                                <td class="text-end">{{ number_format($tx->total_harga_poin, 0, ',', '.') }}</td>
+                                                <td class="text-end text-danger">{{ $tx->potongan_voucher > 0 ? '- ' . number_format($tx->potongan_voucher, 0, ',', '.') : '0' }}</td>
+                                                @if ($belumDihitung)
+                                                    <td colspan="2" class="text-end text-muted small">Dihitung saat pesanan selesai</td>
+                                                @else
+                                                    <td class="text-end text-danger">- {{ number_format($tx->potongan_pajak_mitra, 0, ',', '.') }}</td>
+                                                    <td class="text-end fw-bold">{{ number_format($tx->pendapatan_bersih_mitra, 0, ',', '.') }}</td>
+                                                @endif
                                             </tr>
-                                        @endforeach
+                                        @empty
+                                            <tr><td colspan="7" class="text-center text-muted py-4">Belum ada penjualan.</td></tr>
+                                        @endforelse
                                     </tbody>
                                 </table>
                             </div>
+                            {{ $rincianTransaksi->links() }}
                         </div>
                         </div>
                 </div>
@@ -220,28 +201,4 @@
         </div>
         </div>
 
-@endsection
-
-@section('scripts')
-    <script src="https://code.jquery.com/jquery-3.7.0.js"></script>
-    <script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
-    <script src="https://cdn.datatables.net/1.13.6/js/dataTables.bootstrap5.min.js"></script>
-    <script>
-        $(document).ready(function() {
-            var riwayatTable = $('#riwayatPenarikanTable').DataTable({
-                "order": [[ 0, "desc" ]],
-                "language": { "search": "Cari:", "zeroRecords": "Belum ada riwayat penarikan.", /*...dll...*/ }
-            });
-            var rincianTable = $('#rincianTransaksiTable').DataTable({
-                "order": [[ 0, "desc" ]],
-                "language": { "search": "Cari:", "zeroRecords": "Data tidak ditemukan", /*...dll...*/ }
-            });
-            $('button[data-bs-target="#rincian-transaksi-tab-pane"]').on('shown.bs.tab', function(e) {
-                rincianTable.columns.adjust().draw();
-            });
-            $('button[data-bs-target="#riwayat-penarikan-tab-pane"]').on('shown.bs.tab', function(e) {
-                riwayatTable.columns.adjust().draw();
-            });
-        });
-    </script>
 @endsection

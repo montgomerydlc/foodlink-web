@@ -17,21 +17,25 @@ class AuditLogController extends Controller
 
         // Filter berdasarkan method jika ada
         if ($request->filled('method')) {
-            $query->where('method', $request->method);
+            // Tombol simpan bisa tercatat sebagai PUT atau PATCH, tergantung formulirnya.
+            $metode = $request->query('method');
+            $query->whereIn('method', $metode === 'PUT' ? ['PUT', 'PATCH'] : [$metode]);
         }
 
         // Filter berdasarkan tipe user
         if ($request->filled('user_type')) {
-            $query->where('user_type', $request->user_type);
+            // Pembeli yang memakai aplikasi tercatat sebagai "User (API)".
+            $jenis = $request->query('user_type');
+            $query->whereIn('user_type', $jenis === 'User' ? ['User', 'User (API)'] : [$jenis]);
         }
 
         // Filter pencarian teks
         if ($request->filled('search')) {
             $search = $request->search;
             $query->where(function ($q) use ($search) {
-                $q->where('user_name', 'like', "%{$search}%")
-                  ->orWhere('action', 'like', "%{$search}%")
-                  ->orWhere('route_url', 'like', "%{$search}%");
+                $q->whereLike('user_name', "%{$search}%")
+                  ->orWhereLike('action', "%{$search}%")
+                  ->orWhereLike('route_url', "%{$search}%");
             });
         }
 

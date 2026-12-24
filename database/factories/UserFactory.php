@@ -2,43 +2,45 @@
 
 namespace Database\Factories;
 
+use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Str;
 
 /**
- * @extends \Illuminate\Database\Eloquent\Factories\Factory<\App\Models\User>
+ * @extends Factory<User>
  */
 class UserFactory extends Factory
 {
-    /**
-     * The current password being used by the factory.
-     */
-    protected static ?string $password;
+    /** Kata sandi semua akun contoh. */
+    public const SANDI = 'rahasia-123';
 
-    /**
-     * Define the model's default state.
-     *
-     * @return array<string, mixed>
-     */
+    protected static ?string $hash = null;
+
     public function definition(): array
     {
         return [
-            'name' => fake()->name(),
+            'nama_lengkap' => fake()->name(),
             'email' => fake()->unique()->safeEmail(),
-            'email_verified_at' => now(),
-            'password' => static::$password ??= Hash::make('password'),
-            'remember_token' => Str::random(10),
+            'password_hash' => self::hash(),
+            'nomor_telepon' => '0812' . fake()->numerify('########'),
+            'jenis_kelamin' => fake()->randomElement(['Laki-laki', 'Perempuan']),
+            'poin_reward' => 0,
+            'status_akun' => 'Aktif',
         ];
     }
 
-    /**
-     * Indicate that the model's email address should be unverified.
-     */
-    public function unverified(): static
+    public static function hash(): string
     {
-        return $this->state(fn (array $attributes) => [
-            'email_verified_at' => null,
-        ]);
+        return self::$hash ??= Hash::make(self::SANDI);
+    }
+
+    public function poin(int $jumlah): static
+    {
+        return $this->state(['poin_reward' => $jumlah]);
+    }
+
+    public function diblokir(string $alasan = 'Aktivitas Mencurigakan/Spam'): static
+    {
+        return $this->state(['status_akun' => 'Diblokir', 'alasan_blokir' => $alasan]);
     }
 }

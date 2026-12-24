@@ -26,6 +26,8 @@
                 </div>
             @endif
 
+            @include('komponen.cari', ['petunjuk' => 'Cari nama, email, atau nomor telepon'])
+
             <!-- Wrapper Tabel Responsif -->
             <div class="table-responsive">
                 <table class="table table-hover table-striped align-middle caption-top">
@@ -33,10 +35,10 @@
                     <thead class="table-light">
                         <tr>
                             <th scope="col">Nama Mitra</th>
-                            <th scope="col">Kategori Usaha</th>
+                            <th scope="col" class="d-none d-xl-table-cell">Kategori Usaha</th>
                             <th scope="col">Status Verifikasi</th>
                             <th scope="col">Status Akun</th>
-                            <th scope="col">Tgl. Daftar</th>
+                            <th scope="col" class="d-none d-xl-table-cell">Tgl. Daftar</th>
                             <th scope="col" style="min-width: 210px;">Aksi</th>
                         </tr>
                     </thead>
@@ -47,11 +49,7 @@
                                 <td>
                                     <div class="d-flex align-items-center gap-2">
                                         @if($m->logo_mitra)
-                                            @if(str_starts_with($m->logo_mitra, 'data:image'))
-                                                <img src="{{ $m->logo_mitra }}" alt="Logo" class="rounded-circle object-fit-cover shadow-sm" style="width: 36px; height: 36px;">
-                                            @else
-                                                <img src="{{ Storage::url($m->logo_mitra) }}" alt="Logo" class="rounded-circle object-fit-cover shadow-sm" style="width: 36px; height: 36px;">
-                                            @endif
+                                            <img src="{{ $m->urlLogo() }}" alt="Logo" class="rounded-circle object-fit-cover shadow-sm" style="width: 36px; height: 36px;">
                                         @else
                                             <div class="rounded-circle d-flex align-items-center justify-content-center fw-bold shadow-sm text-white" style="width: 36px; height: 36px; background-color: #4DB43F; font-size: 0.9rem;">
                                                 {{ substr($m->nama_mitra, 0, 1) }}
@@ -65,19 +63,11 @@
                                 </td>
 
                                 <!-- Kategori -->
-                                <td>{{ $m->kategoriUsaha->nama_kategori ?? '-' }}</td>
+                                <td class="d-none d-xl-table-cell">{{ $m->kategoriUsaha->nama_kategori ?? '-' }}</td>
 
                                 <!-- Status Verifikasi (dengan Badges) -->
                                 <td>
-                                    @if($m->status_verifikasi == 'Pending')
-                                        <span class="badge bg-warning text-dark">Pending</span>
-                                    @elseif($m->status_verifikasi == 'Disetujui')
-                                        <span class="badge bg-success">Disetujui</span>
-                                    @elseif($m->status_verifikasi == 'Ditolak')
-                                        <span class="badge bg-danger">Ditolak</span>
-                                    @else
-                                        <span class="badge bg-secondary">{{ $m->status_verifikasi }}</span>
-                                    @endif
+                                    @include('admin.mitra._status-verifikasi', ['status' => $m->status_verifikasi])
                                 </td>
 
                                 <!-- Status Akun (dengan Badges) -->
@@ -93,25 +83,27 @@
                                 </td>
 
                                 <!-- Tanggal Daftar -->
-                                <td>{{ $m->created_at->format('d M Y') }}</td>
+                                <td class="d-none d-xl-table-cell">{{ $m->created_at->translatedFormat('d M Y') }}</td>
 
                                 <!-- Tombol Aksi -->
                                 <td class="text-nowrap">
 
                                     <!-- Aksi Verifikasi (jika pending) -->
-                                    @if ($m->status_verifikasi == 'Pending' && $m->status_akun == 'Aktif')
-                                        <form method="POST" action="{{ route('admin.mitra.verify', $m->mitra_id) }}" class="d-inline" onsubmit="return confirm('Setujui verifikasi mitra {{ $m->nama_mitra }}?');">
+                                    @if ($m->status_verifikasi !== 'Verified' && $m->status_akun == 'Aktif')
+                                        <form method="POST" action="{{ route('admin.mitra.verify', $m->mitra_id) }}" class="d-inline" data-konfirmasi="Setujui verifikasi mitra {{ $m->nama_mitra }}?">
                                             @csrf @method('PATCH')
                                             <button type="submit" class="btn btn-success btn-sm" title="Setujui Verifikasi">
                                                 <i class="fas fa-check"></i>
                                             </button>
                                         </form>
-                                        <form method="POST" action="{{ route('admin.mitra.reject', $m->mitra_id) }}" class="d-inline" onsubmit="return confirm('Tolak verifikasi mitra {{ $m->nama_mitra }}?');">
+                                        @if ($m->status_verifikasi === 'Pending')
+                                        <form method="POST" action="{{ route('admin.mitra.reject', $m->mitra_id) }}" class="d-inline" data-konfirmasi="Tolak verifikasi mitra {{ $m->nama_mitra }}?">
                                             @csrf @method('PATCH')
                                             <button type="submit" class="btn btn-danger btn-sm" title="Tolak Verifikasi">
                                                 <i class="fas fa-times"></i>
                                             </button>
                                         </form>
+                                        @endif
                                     @endif
 
                                     <!-- Aksi Detail & Edit -->
@@ -125,12 +117,13 @@
                                     <!-- Aksi Blokir / Aktifkan -->
                                     @if ($m->status_akun == 'Aktif')
                                         <!-- Tombol Pemicu Modal -->
-                                        <button type="button" class="btn btn-warning btn-sm" data-bs-toggle="modal" data-bs-target="#blockMitraModal-{{ $m->mitra_id }}" title="Blokir Akun">
+                                        <button type="button" class="btn btn-warning btn-sm" data-bs-toggle="modal" data-bs-target="#modalBlokirMitra" title="Blokir Akun"
+                                                data-url="{{ route('admin.mitra.block', $m->mitra_id) }}" data-nama="{{ $m->nama_mitra }}">
                                             <i class="fas fa-ban"></i>
                                         </button>
                                     @else
                                         <!-- Form Aktifkan -->
-                                        <form action="{{ route('admin.mitra.unblock', $m->mitra_id) }}" method="POST" class="d-inline" onsubmit="return confirm('Anda yakin ingin mengaktifkan kembali akun {{ $m->nama_mitra }}?');">
+                                        <form action="{{ route('admin.mitra.unblock', $m->mitra_id) }}" method="POST" class="d-inline" data-konfirmasi="Anda yakin ingin mengaktifkan kembali akun {{ $m->nama_mitra }}?">
                                             @csrf @method('PATCH')
                                             <button type="submit" class="btn btn-success btn-sm" title="Aktifkan Akun">
                                                 <i class="fas fa-check-circle"></i>
@@ -138,8 +131,6 @@
                                         </form>
                                     @endif
 
-                                    <!-- Tombol Hapus (jika diperlukan) -->
-                                    {{-- ... --}}
                                 </td>
                             </tr>
 
@@ -149,7 +140,8 @@
                             <!-- Tampilan Jika Tabel Kosong -->
                             <tr>
                                 <td colspan="6" class="text-center py-4">
-                                    <i class="fas fa-info-circle me-2"></i> Belum ada mitra yang mendaftar.
+                                    <i class="fas fa-info-circle me-2"></i>
+                                    {{ request()->filled('cari') ? 'Tidak ada mitra yang cocok dengan pencarian Anda.' : 'Belum ada mitra yang mendaftar.' }}
                                 </td>
                             </tr>
                         @endforelse
@@ -157,51 +149,13 @@
                 </table>
             </div> <!-- End .table-responsive -->
 
+            {{ $mitra->links() }}
+
         </div> <!-- End .card-body -->
     </div> <!-- End .card -->
 
-    <!-- Script JS tidak lagi diperlukan karena kita menggunakan Modal Bootstrap -->
-    {{-- <script> ... </script> --}}
-
-    <!-- [MODAL] Blokir Mitra dipindahkan ke luar container tabel agar layar tidak nge-freeze -->
-    @push('modals')
-    @foreach ($mitra as $m)
-        @if ($m->status_akun == 'Aktif')
-        <div class="modal fade" id="blockMitraModal-{{ $m->mitra_id }}" tabindex="-1" aria-labelledby="blockMitraModalLabel-{{ $m->mitra_id }}" aria-hidden="true">
-            <div class="modal-dialog">
-                <div class="modal-content">
-                    <div class="modal-header">
-                        <h5 class="modal-title" id="blockMitraModalLabel-{{ $m->mitra_id }}">Blokir Akun: {{ $m->nama_mitra }}</h5>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                    </div>
-                    <!-- Form di dalam Modal -->
-                    <form action="{{ route('admin.mitra.block', $m->mitra_id) }}" method="POST">
-                        @csrf
-                        @method('PATCH')
-                        <div class="modal-body">
-                            <p>Anda yakin ingin memblokir akun <strong>{{ $m->nama_mitra }}</strong>?</p>
-                            <div class="mb-3">
-                                <label for="alasan-{{ $m->mitra_id }}" class="form-label">Pilih Alasan Blokir:</label>
-                                <select name="alasan_blokir_option_id" id="alasan-{{ $m->mitra_id }}" class="form-select" required>
-                                    <option value="" disabled selected>-- Pilih Alasan --</option>
-                                    {{-- Loop pilihan alasan dari Controller --}}
-                                    @foreach ($alasanBlokirOptions as $alasan)
-                                        <option value="{{ $alasan->alasan_id }}">{{ $alasan->alasan_text }}</option>
-                                    @endforeach
-                                </select>
-                            </div>
-                        </div>
-                        <div class="modal-footer">
-                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
-                            <button type="submit" class="btn btn-danger">Ya, Blokir Akun</button>
-                        </div>
-                    </form>
-                </div>
-            </div>
-        </div>
-        @endif
-    @endforeach
-    @endpush
-    <!-- [AKHIR MODAL] -->
-
 @endsection
+
+@push('modals')
+    @include('admin._modal-blokir', ['id' => 'modalBlokirMitra', 'kolom' => 'alasan_blokir_option_id'])
+@endpush

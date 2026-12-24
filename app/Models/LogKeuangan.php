@@ -17,7 +17,8 @@ class LogKeuangan extends Model
         'penerima_type',
         'penerima_id',
         'tipe',
-        'jumlah'
+        'jumlah',
+        'keterangan',
     ];
 
     public function penerima() {

@@ -7,6 +7,7 @@ use App\Models\MitraVoucher;
 use App\Models\Produk;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rule;
 
 class VoucherController extends Controller
 {
@@ -16,9 +17,10 @@ class VoucherController extends Controller
     public function index()
     {
         $vouchers = MitraVoucher::where('mitra_id', Auth::guard('mitra')->id())
-            ->orderBy('created_at', 'desc')
-            ->get();
-            
+            ->with('produk')
+            ->orderByDesc('created_at')
+            ->paginate(20);
+
         return view('mitra.voucher.index', compact('vouchers'));
     }
 
@@ -27,8 +29,7 @@ class VoucherController extends Controller
      */
     public function create()
     {
-        $produks = Produk::where('mitra_id', Auth::guard('mitra')->id())->get();
-        return view('mitra.voucher.create', compact('produks'));
+        return view('mitra.voucher.create', ['produks' => $this->produkSaya()]);
     }
 
     /**
@@ -36,33 +37,7 @@ class VoucherController extends Controller
      */
     public function store(Request $request)
     {
-        $request->validate([
-            'nama_voucher' => 'required|string|max:255',
-            'kode_voucher' => 'required|string|max:50|unique:mitra_vouchers,kode_voucher',
-            'tipe_potongan' => 'required|in:persentase,nominal',
-            'nilai_potongan' => 'required|numeric|min:0',
-            'alokasi' => 'required|in:semua_menu,menu_tertentu',
-            'produk_id' => 'nullable|required_if:alokasi,menu_tertentu|exists:produk,produk_id',
-            'minimal_belanja' => 'required|numeric|min:0',
-            'kuota' => 'required|integer|min:0',
-            'tanggal_mulai' => 'required|date',
-            'tanggal_selesai' => 'required|date|after_or_equal:tanggal_mulai',
-            'status' => 'required|in:aktif,nonaktif',
-        ]);
-
-        $data = $request->all();
-        $data['mitra_id'] = Auth::guard('mitra')->id();
-        
-        if ($data['alokasi'] === 'semua_menu') {
-            $data['produk_id'] = null;
-        }
-        
-        // Validate percentage max
-        if ($data['tipe_potongan'] === 'persentase' && $data['nilai_potongan'] > 100) {
-            return back()->withErrors(['nilai_potongan' => 'Nilai potongan persentase tidak boleh lebih dari 100%.'])->withInput();
-        }
-
-        MitraVoucher::create($data);
+        MitraVoucher::create($this->validasi($request) + ['mitra_id' => Auth::guard('mitra')->id()]);
 
         return redirect()->route('mitra.voucher.index')->with('success', 'Voucher berhasil dibuat.');
     }
@@ -72,10 +47,7 @@ class VoucherController extends Controller
      */
     public function edit($id)
     {
-        $voucher = MitraVoucher::where('mitra_id', Auth::guard('mitra')->id())->findOrFail($id);
-        $produks = Produk::where('mitra_id', Auth::guard('mitra')->id())->get();
-        
-        return view('mitra.voucher.edit', compact('voucher', 'produks'));
+        return view('mitra.voucher.edit', ['voucher' => $this->voucherSaya($id), 'produks' => $this->produkSaya()]);
     }
 
     /**
@@ -83,33 +55,8 @@ class VoucherController extends Controller
      */
     public function update(Request $request, $id)
     {
-        $voucher = MitraVoucher::where('mitra_id', Auth::guard('mitra')->id())->findOrFail($id);
-        
-        $request->validate([
-            'nama_voucher' => 'required|string|max:255',
-            'kode_voucher' => 'required|string|max:50|unique:mitra_vouchers,kode_voucher,' . $voucher->id,
-            'tipe_potongan' => 'required|in:persentase,nominal',
-            'nilai_potongan' => 'required|numeric|min:0',
-            'alokasi' => 'required|in:semua_menu,menu_tertentu',
-            'produk_id' => 'nullable|required_if:alokasi,menu_tertentu|exists:produk,produk_id',
-            'minimal_belanja' => 'required|numeric|min:0',
-            'kuota' => 'required|integer|min:0',
-            'tanggal_mulai' => 'required|date',
-            'tanggal_selesai' => 'required|date|after_or_equal:tanggal_mulai',
-            'status' => 'required|in:aktif,nonaktif',
-        ]);
-
-        $data = $request->all();
-        
-        if ($data['alokasi'] === 'semua_menu') {
-            $data['produk_id'] = null;
-        }
-
-        if ($data['tipe_potongan'] === 'persentase' && $data['nilai_potongan'] > 100) {
-            return back()->withErrors(['nilai_potongan' => 'Nilai potongan persentase tidak boleh lebih dari 100%.'])->withInput();
-        }
-
-        $voucher->update($data);
+        $voucher = $this->voucherSaya($id);
+        $voucher->update($this->validasi($request, $voucher));
 
         return redirect()->route('mitra.voucher.index')->with('success', 'Voucher berhasil diperbarui.');
     }
@@ -119,9 +66,57 @@ class VoucherController extends Controller
      */
     public function destroy($id)
     {
-        $voucher = MitraVoucher::where('mitra_id', Auth::guard('mitra')->id())->findOrFail($id);
-        $voucher->delete();
+        $this->voucherSaya($id)->delete();
 
         return redirect()->route('mitra.voucher.index')->with('success', 'Voucher berhasil dihapus.');
+    }
+
+    /**
+     * Hanya data yang lolos pemeriksaan ini yang disimpan. Dulu seluruh isi permintaan
+     * disimpan, sehingga pemilik voucher (mitra_id) bisa diganti lewat formulir.
+     */
+    private function validasi(Request $request, ?MitraVoucher $voucher = null): array
+    {
+        // Disamakan dulu dengan bentuk yang disimpan, supaya pemeriksaan kode ganda tidak meleset.
+        $request->merge(['kode_voucher' => mb_strtoupper(trim((string) $request->input('kode_voucher')))]);
+
+        $data = $request->validate([
+            'nama_voucher' => 'required|string|max:255',
+            'kode_voucher' => ['required', 'string', 'max:50', 'regex:/^[A-Z0-9_\-]+$/',
+                Rule::unique('mitra_vouchers', 'kode_voucher')->ignore($voucher?->id)],
+            'tipe_potongan' => 'required|in:persentase,nominal',
+            'nilai_potongan' => ['required', 'numeric', 'gt:0',
+                $request->input('tipe_potongan') === 'persentase' ? 'max:100' : 'max:50000000'],
+            'alokasi' => 'required|in:semua_menu,menu_tertentu',
+            'produk_id' => ['nullable', 'required_if:alokasi,menu_tertentu',
+                Rule::exists('produk', 'produk_id')->where('mitra_id', Auth::guard('mitra')->id())->whereNull('deleted_at')],
+            'minimal_belanja' => 'required|integer|min:0|max:50000000',
+            'kuota' => 'required|integer|min:0|max:1000000',
+            'tanggal_mulai' => 'required|date',
+            'tanggal_selesai' => 'required|date|after:tanggal_mulai',
+            'status' => 'required|in:aktif,nonaktif',
+        ], [
+            'kode_voucher.regex' => 'Kode voucher hanya boleh berisi huruf, angka, strip, dan garis bawah.',
+            'nilai_potongan.max' => $request->input('tipe_potongan') === 'persentase'
+                ? 'Nilai potongan persentase tidak boleh lebih dari 100%.'
+                : 'Nilai potongan terlalu besar.',
+            'produk_id.required_if' => 'Pilih menu yang mendapat voucher ini.',
+        ]);
+
+        if ($data['alokasi'] === 'semua_menu') {
+            $data['produk_id'] = null;
+        }
+
+        return $data;
+    }
+
+    private function voucherSaya($id): MitraVoucher
+    {
+        return MitraVoucher::where('mitra_id', Auth::guard('mitra')->id())->findOrFail($id);
+    }
+
+    private function produkSaya()
+    {
+        return Produk::where('mitra_id', Auth::guard('mitra')->id())->orderBy('nama_produk')->get();
     }
 }

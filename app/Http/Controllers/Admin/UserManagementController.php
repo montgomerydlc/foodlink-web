@@ -4,9 +4,15 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
-use App\Models\User;
 use App\Models\AlasanBlokirOption;
+use App\Models\MutasiPoin;
+use App\Models\User;
+use App\Rules\EmailBelumTerdaftar;
+use App\Services\PoinService;
+use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 
 class UserManagementController extends Controller
@@ -14,9 +20,19 @@ class UserManagementController extends Controller
     /**
      * Menampilkan daftar semua user (pelanggan).
      */
-    public function index()
+    public function index(Request $request)
     {
-        $users = User::orderBy('nama_lengkap')->get();
+        $cari = trim((string) $request->query('cari', ''));
+
+        $users = User::where('status_akun', '!=', 'Dihapus')
+            ->when($cari !== '', fn ($q) => $q->where(fn ($q) => $q
+                ->whereLike('nama_lengkap', "%{$cari}%")
+                ->orWhereLike('email', "%{$cari}%")
+                ->orWhereLike('nomor_telepon', "%{$cari}%")))
+            ->orderBy('nama_lengkap')
+            ->orderBy('user_id')
+            ->paginate(20)
+            ->withQueryString();
 
         $alasanBlokirOptions = AlasanBlokirOption::orderBy('alasan_text')->get();
 
@@ -28,24 +44,36 @@ class UserManagementController extends Controller
         return view('admin.users.edit', compact('user'));
     }
 
-    public function update(Request $request, User $user)
+    public function update(Request $request, User $user, PoinService $poin)
     {
-        $validatedData = $request->validate([
+        $data = $request->validate([
             'nama_lengkap' => 'required|string|max:255',
-            'nomor_telepon' => 'required|string|max:20',
-            'jenis_kelamin' => 'required|in:Laki-laki,Perempuan',
-            'email' => 'required|email|max:255|unique:users,email,' . $user->user_id . ',user_id',
-            'poin_reward' => 'required|integer|min:0',
+            'nomor_telepon' => 'nullable|string|max:20',
+            'jenis_kelamin' => 'nullable|in:Laki-laki,Perempuan',
+            'email' => ['bail', 'required', 'email:rfc,filter', 'max:255', new EmailBelumTerdaftar($user->user_id)],
+            'poin_reward' => 'required|integer|min:0|max:2000000000',
+            'poin_semula' => 'required|integer',
             'password_hash' => 'nullable|string|min:8',
         ]);
 
-        if (!empty($validatedData['password_hash'])) {
-            $user->password_hash = Hash::make($validatedData['password_hash']);
-        }
-        unset($validatedData['password_hash']);
+        DB::transaction(function () use ($data, $user, $poin) {
+            $user = User::lockForUpdate()->findOrFail($user->user_id);
 
-        $user->fill($validatedData);
-        $user->save();
+            $user->fill(Arr::only($data, ['nama_lengkap', 'nomor_telepon', 'jenis_kelamin']));
+            $user->email = mb_strtolower($data['email']);
+
+            if (! empty($data['password_hash'])) {
+                $user->password_hash = Hash::make($data['password_hash']);
+                $user->tokens()->delete();
+            }
+
+            $user->save();
+
+            // Yang diterapkan adalah selisihnya. Bila angkanya langsung ditimpa, poin yang
+            // dibelanjakan user selagi form ini terbuka akan muncul kembali.
+            $selisih = $data['poin_reward'] - $data['poin_semula'];
+            $poin->ubah($user, $selisih, MutasiPoin::PENYESUAIAN, null, 'Penyesuaian oleh admin ' . Auth::guard('admin')->user()->nama_lengkap);
+        }, 3);
 
         return redirect()->route('admin.users.index')
             ->with('success', 'Data user berhasil diperbarui.');

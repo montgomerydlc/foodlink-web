@@ -1,61 +1,84 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# FoodLink Web
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Backend FoodLink: makanan berlebih dari mitra dijual murah atau didonasikan sebelum terbuang.
 
-## About Laravel
+- **API** untuk aplikasi Android (`foodlink-customer`), lihat `routes/api.php`
+- **Panel mitra** di `/mitra`, **panel admin dan superadmin** di `/admin`
+- **Beranda** dan **chat AI** di `/` dan `/chat-ai`
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+Laravel 12, PHP 8.3, Postgres (Supabase), penyimpanan S3 (Supabase), Midtrans, dipasang di Vercel.
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Menjalankan di komputer sendiri
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+Butuh PHP 8.3 (ekstensi `gd`, `intl`, `zip`, `pdo_sqlite`), Composer, dan Node 20 atau lebih baru.
 
-## Learning Laravel
+```bash
+composer install
+npm ci
+cp .env.example .env
+php artisan key:generate
+touch database/database.sqlite
+php artisan migrate
+php artisan db:seed --class=DemoSeeder
+php artisan storage:link
+npx vite build
+php artisan serve
+```
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+`DemoSeeder` mengisi data contoh dan menampilkan password `superadmin` satu kali. Akun lainnya:
 
-You may also try the [Laravel Bootcamp](https://bootcamp.laravel.com), where you will be guided through building a modern Laravel application from scratch.
+| Masuk sebagai | Alamat | Akun | Password |
+| --- | --- | --- | --- |
+| Mitra | `/mitra/login` | `mitra@contoh.test` | `rahasia-123` |
+| Pembeli | aplikasi atau `/chat-ai` | `pembeli@contoh.test` | `rahasia-123` |
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+> **Jangan isi `.env` lokal dengan database atau kunci Midtrans produksi.** Perintah seperti
+> `php artisan migrate` akan langsung mengubah data pelanggan. Perintah yang menghapus data
+> (`migrate:fresh`, `db:wipe`, dan sejenisnya) ditolak bila database-nya bukan di komputer sendiri.
 
-## Laravel Sponsors
+> `npm run build` dibuat untuk server: ia juga menjalankan `config:cache`, yang membuat perubahan
+> `.env` tidak terbaca. Kalau telanjur, jalankan `php artisan optimize:clear`.
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+## Tes
 
-### Premium Partners
+```bash
+composer test
+```
 
-- **[Vehikl](https://vehikl.com)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Redberry](https://redberry.international/laravel-development)**
-- **[Active Logic](https://activelogic.com)**
+Tes memakai SQLite di memori dan Midtrans tiruan, jadi tidak menyentuh data atau layanan
+sungguhan. Untuk menjalankannya di Postgres lokal, buat database `foodlink_tes` lalu isi
+variabel `TES_POSTGRES` dengan port-nya. GitHub Actions menjalankan keduanya di setiap push.
 
-## Contributing
+`tests/Feature/Halaman` membuka setiap halaman panel secara otomatis. Halaman baru ikut diperiksa
+tanpa menambah tes: tidak error, teks pengguna di-escape, dan semua tautannya menuju rute yang ada.
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+## Aturan uang
 
-## Code of Conduct
+Semua perhitungan ada di `app/Services/PesananService.php`:
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+1. Potongan voucher dikurangkan lebih dulu dan ditanggung mitra.
+2. PPN dan potongan mitra dihitung dari harga setelah voucher.
+3. Biaya layanan ditambahkan ke tagihan pembeli. Pesanan yang harganya nol benar-benar gratis.
+4. Stok berkurang saat pesanan lunas. Uang dibagikan saat mitra memasukkan kode dari pembeli.
+5. Pembayaran yang masuk untuk pesanan batal, sudah lunas, atau kehabisan stok kembali sebagai poin.
 
-## Security Vulnerabilities
+Persentase, biaya layanan, dan batas waktu bayar diatur SuperAdmin di menu Pengaturan. Setiap
+perubahan poin tercatat di tabel `mutasi_poin`, setiap pembagian uang di `log_keuangan`.
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+## Memasang di Vercel
 
-## License
+1. Isi Environment Variables seperti di `.env.example`. Yang sering terlewat: `APP_URL`,
+   `CRON_SECRET`, dan `MAIL_*` (tanpa itu email lupa kata sandi tidak terkirim).
+   Nilai yang sudah ada di `vercel.json` tidak perlu diisi lagi. Jangan mengganti `APP_KEY` yang
+   sudah dipakai: bukti sanggahan dienkripsi dengannya. Bila terpaksa, simpan kunci lamanya di
+   `APP_PREVIOUS_KEYS`.
+2. Jalankan `php artisan migrate --force` ke database produksi **tepat sebelum** versi baru dipasang.
+   Cadangkan dulu database-nya.
+3. Di dashboard Midtrans, isi Payment Notification URL dengan
+   `https://<domain>/api/transaksi/midtrans-callback`. Alamat itu menerima pesanan dan top-up.
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+Pekerjaan harian dipanggil Vercel Cron lewat `vercel.json`: membatalkan pesanan yang tidak dibayar,
+membersihkan token lama, dan mengenkripsi bukti sanggahan dari versi lama yang masih bisa dibuka
+siapa saja. Di server biasa, jalankan penjadwal Laravel (`php artisan schedule:run`) setiap menit
+lewat cron, atau `php artisan foodlink:harian` untuk menjalankannya sekarang. Enkripsi bukti lama
+hanya berjalan lewat `/api/cron/harian`, karena harus memakai `APP_KEY` milik server.

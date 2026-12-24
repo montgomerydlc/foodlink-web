@@ -21,7 +21,7 @@
                     <div class="d-flex align-items-center">
                         {{-- Foto --}}
                         @if($produk->foto_produk)
-                            <img src="{{ str_starts_with($produk->foto_produk, 'data:image') ? $produk->foto_produk : Storage::url($produk->foto_produk) }}" alt="{{ $produk->nama_produk }}" style="width: 80px; height: 80px; object-fit: cover; border-radius: 8px;" class="me-3">
+                            <img src="{{ $produk->urlFoto() }}" alt="{{ $produk->nama_produk }}" style="width: 80px; height: 80px; object-fit: cover; border-radius: 8px;" class="me-3">
                         @else
                             {{-- Placeholder Gambar --}}
                             <div class="d-flex align-items-center justify-content-center bg-light me-3" style="width: 80px; height: 80px; border-radius: 8px; color: #aaa;">
@@ -32,7 +32,7 @@
                         <div>
                             <h6 class="fw-bold mb-1">{{ $produk->nama_produk }}</h6>
                             <div class="text-muted small mb-1">Oleh: {{ $produk->mitra->nama_mitra ?? 'N/A' }}</div>
-                            <div class="fw-bold mb-1">Rp {{ number_format($produk->harga_diskon) }}</div>
+                            <div class="fw-bold mb-1">Rp {{ number_format($produk->hargaJual(), 0, ',', '.') }}</div>
                             <span class="badge bg-secondary-soft text-secondary">Stok: {{ $produk->stok_tersisa }}</span>
                         </div>
                     </div>
@@ -60,14 +60,6 @@
                                         <li>{{ $error }}</li>
                                     @endforeach
                                 </ul>
-                            </div>
-                        @endif
-
-                        {{-- Tampilkan Error Session --}}
-                        @if (session('error'))
-                            <div class="alert alert-danger alert-dismissible fade show" role="alert">
-                                {{ session('error') }}
-                                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
                             </div>
                         @endif
 
@@ -117,7 +109,7 @@
                                 <select id="kategori_id_manual" name="kategori_id" class="form-select">
                                     <option value="">-- Pilih Kategori --</option>
                                     @foreach($kategoris as $kategori)
-                                        <option value="{{ $kategori->kategori_usaha_id }}" {{ old('kategori_id') == $kategori->kategori_usaha_id ? 'selected' : '' }}>
+                                        <option value="{{ $kategori->kategori_id }}" {{ old('kategori_id') == $kategori->kategori_id ? 'selected' : '' }}>
                                             {{ $kategori->nama_kategori }}
                                         </option>
                                     @endforeach
@@ -136,12 +128,12 @@
 
                             <div class="mb-3">
                                 <label for="foto_barang_manual" class="form-label">Foto Barang (Wajib, Max 1MB)</label>
-                                <input type="file" id="foto_barang_manual" name="foto_barang_manual" class="form-control">
+                                <input type="file" id="foto_barang_manual" name="foto_barang_manual" class="form-control" accept="image/jpeg,image/png">
                             </div>
 
                             <div class="mb-3">
                                 <label for="bukti_struk" class="form-label">Bukti Struk (Opsional, Max 1MB)</label>
-                                <input type="file" id="bukti_struk" name="bukti_struk" class="form-control">
+                                <input type="file" id="bukti_struk" name="bukti_struk" class="form-control" accept="image/jpeg,image/png,application/pdf">
                             </div>
                         </div>
 

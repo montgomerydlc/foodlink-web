@@ -42,9 +42,10 @@
                     <label class="form-label fw-bold">Nilai Potongan</label>
                     <div class="input-group">
                         <span class="input-group-text" id="simbol_potongan">%</span>
-                        <input type="number" class="form-control @error('nilai_potongan') is-invalid @enderror" name="nilai_potongan" value="{{ old('nilai_potongan') }}" placeholder="0" min="0" required>
+                        <input type="number" class="form-control @error('nilai_potongan') is-invalid @enderror" name="nilai_potongan" value="{{ old('nilai_potongan') }}" placeholder="0" min="0.01" step="any" required>
                         @error('nilai_potongan')<div class="invalid-feedback">{{ $message }}</div>@enderror
                     </div>
+                    <div class="form-text">Potongan ini ditanggung toko Anda dan mengurangi pendapatan dari pesanan.</div>
                 </div>
 
                 <div class="col-md-6 mb-3">

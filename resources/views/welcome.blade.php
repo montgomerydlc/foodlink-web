@@ -340,6 +340,10 @@
             animation-delay: -2.6s; /* desinkron sejak awal */
         }
         .badge-float:hover { box-shadow: 0 20px 38px -14px rgba(6, 20, 10, 0.3); }
+        /* Di ponsel badge ditarik ke dalam supaya tulisannya tidak terpotong tepi layar. */
+        @media (max-width: 575.98px) {
+            .badge-float { margin-inline: 3.5rem; }
+        }
         @keyframes flBob {
             0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
             50%      { transform: translate3d(0, -12px, 0) rotate(-1.2deg); }
@@ -536,6 +540,8 @@
     <link href="{{ asset('css/page-transitions.css') }}" rel="stylesheet">
     <meta name="csrf-token" content="{{ csrf_token() }}">
 
+    {{-- Hanya di server sungguhan, supaya kunjungan saat mengembangkan tidak ikut terhitung. --}}
+    @production
     <!-- Google tag (gtag.js) -->
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-S1B50GLPDP"></script>
     <script>
@@ -544,6 +550,7 @@
         gtag('js', new Date());
         gtag('config', 'G-S1B50GLPDP');
     </script>
+    @endproduction
 </head>
 <body>
 
@@ -829,25 +836,20 @@
 
                 <div class="row justify-content-center mt-5 gy-4">
                     <div class="col-md-3" data-aos="fade-up" data-aos-delay="0">
-                        <div class="display-6 fw-bold">{{ number_format($mitraCount ?? 0) }}</div>
+                        <div class="display-6 fw-bold">{{ number_format($mitraCount, 0, ',', '.') }}</div>
                         <div class="small">Restoran & Kafe</div>
                     </div>
                     <div class="col-md-3" data-aos="fade-up" data-aos-delay="90">
-                        <div class="display-6 fw-bold">{{ number_format($userCount ?? 0) }}</div>
+                        <div class="display-6 fw-bold">{{ number_format($userCount, 0, ',', '.') }}</div>
                         <div class="small">Pengguna Aktif</div>
                     </div>
                     <div class="col-md-3" data-aos="fade-up" data-aos-delay="180">
-                        <div class="display-6 fw-bold">{{ number_format($makananDiselamatkan ?? 0) }}</div>
+                        <div class="display-6 fw-bold">{{ number_format($makananDiselamatkan, 0, ',', '.') }}</div>
                         <div class="small">Makanan Diselamatkan</div>
                     </div>
                     <div class="col-md-3" data-aos="fade-up" data-aos-delay="270">
-                        <div class="display-6 fw-bold">{{ number_format($visitorCount ?? 0) }}</div>
+                        <div class="display-6 fw-bold">{{ number_format($visitorCount, 0, ',', '.') }}</div>
                         <div class="small">Total Pengunjung</div>
-                        @if(isset($dbError) && $dbError)
-                            <div class="text-danger mt-2" style="font-size: 0.65rem; word-break: break-all; opacity: 0.7;">
-                                {{ $dbError }}
-                            </div>
-                        @endif
                     </div>
                 </div>
             </div>
@@ -890,7 +892,7 @@
             <a id="cta" href="{{ route('mitra.login') }}" class="btn btn-fl-outline rounded-pill px-4 py-3">Daftar Sebagai Mitra →</a>
         </div>
 
-        @if(isset($anggotaTim) && $anggotaTim->count() > 0)
+        @if($anggotaTim->isNotEmpty())
         <!-- Dynamic Team Section -->
         <section class="mt-5 pt-5 border-top border-opacity-10 border-success">
             <div class="text-center mb-5" data-aos="fade-up">
@@ -1086,7 +1088,7 @@
         @if(session('success_register_user'))
             Swal.fire({
                 title: 'Registrasi Berhasil!',
-                text: '{{ session('success_register_user') }}',
+                text: @json(session('success_register_user')),
                 icon: 'success',
                 confirmButtonText: 'Tutup',
                 confirmButtonColor: '#4DB43F'

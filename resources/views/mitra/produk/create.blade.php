@@ -173,7 +173,7 @@
                         <label for="foto_produk" class="form-label">Foto Produk</label>
                         <input type="file" id="foto_produk" name="foto_produk"
                             class="form-control @error('foto_produk') is-invalid @enderror"
-                            accept="image/*">
+                            accept="image/jpeg,image/png">
                         <div class="form-text">Pilih gambar terbaik untuk produk Anda. (Maks 2MB)</div>
                         @error('foto_produk')
                             <div class="invalid-feedback">{{ $message }}</div>

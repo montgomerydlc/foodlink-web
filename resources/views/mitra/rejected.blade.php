@@ -13,7 +13,8 @@
         </p>
         <p>
             Alasan umum penolakan adalah data yang tidak lengkap atau tidak sesuai dengan kriteria kemitraan kami.
-            Silakan hubungi Admin untuk informasi lebih lanjut.
+            Anda bisa memperbaiki datanya lewat <a href="{{ route('mitra.profile.edit') }}">Edit Profil</a>, lalu hubungi Admin
+            untuk meminta peninjauan ulang.
         </p>
     </div>
 @endsection

@@ -14,19 +14,7 @@
         </a>
     </div>
 
-    {{-- Notifikasi Sukses/Error --}}
-    @if (session('success'))
-        <div class="alert alert-success alert-dismissible fade show rounded-lg" role="alert">
-            {{ session('success') }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-    @endif
-    @if (session('error'))
-        <div class="alert alert-danger alert-dismissible fade show rounded-lg" role="alert">
-            {{ session('error') }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-    @endif
+    @include('komponen.cari', ['petunjuk' => 'Cari nama produk atau mitra'])
 
     {{-- Konten Utama (Tabel dalam Card) --}}
     <div class="card shadow-sm border-0 mb-4">
@@ -51,7 +39,7 @@
                                 {{-- Foto Produk --}}
                                 <td class="ps-4 py-3 border-bottom">
                                     @if($produk->foto_produk)
-                                        <img src="{{ str_starts_with($produk->foto_produk, 'data:image') ? $produk->foto_produk : Storage::url($produk->foto_produk) }}" alt="{{ $produk->nama_produk }}" class="rounded border" style="width: 50px; height: 50px; object-fit: cover;">
+                                        <img src="{{ $produk->urlFoto() }}" alt="{{ $produk->nama_produk }}" class="rounded border" style="width: 50px; height: 50px; object-fit: cover;">
                                     @else
                                         <div class="rounded bg-light border d-flex align-items-center justify-content-center text-muted border-secondary-subtle" style="width: 50px; height: 50px;">
                                             <i class="fas fa-image"></i>
@@ -103,6 +91,8 @@
             </div>
         </div>
     </div>
+
+    {{ $produks->links() }}
 </div>
 
 {{-- Catatan: Pastikan layout 'mitra.layouts.app' memuat Bootstrap JS --}}

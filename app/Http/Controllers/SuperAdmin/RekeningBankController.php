@@ -82,15 +82,10 @@ class RekeningBankController extends Controller
         // Keamanan: Pastikan rekening ini milik SuperAdmin yang sedang login
         $this->authorizeOwner($rekeningBank);
 
-        // Cek apakah rekening sedang dipakai di penarikan PENDING
-        // (Untuk SuperAdmin mungkin statusnya 'Selesai', tapi cek 'Pending' untuk Mitra)
-        $isUsedInPending = $rekeningBank->penarikanDana()
-                                       ->whereIn('status', ['Pending', 'Diproses'])
-                                       ->exists();
-
-        if ($isUsedInPending) {
+        // Riwayat penarikan menunjuk ke rekening ini, jadi database menolak penghapusannya.
+        if ($rekeningBank->penarikanDana()->exists()) {
             return redirect()->route('admin.rekening-bank.index')
-                             ->with('error', 'Tidak dapat menghapus rekening. Masih ada penarikan dana "Pending" yang menggunakan rekening ini.');
+                             ->with('error', 'Rekening ini tidak bisa dihapus karena sudah dipakai di riwayat penarikan dana.');
         }
 
         $rekeningBank->delete();

@@ -28,7 +28,7 @@ class EnsureMitraIsActive
 
                 $errorMessage = '<strong>Akun Anda telah diblokir.</strong>';
                 if ($reasonText) {
-                    $errorMessage .= '<br>Alasan: ' . $reasonText;
+                    $errorMessage .= '<br>Alasan: ' . e($reasonText);
                 }
 
                 // 3. Tambahkan Link ke Halaman Sanggah (Publik)

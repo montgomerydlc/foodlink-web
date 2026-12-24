@@ -79,13 +79,13 @@ class AlasanBlokirController extends Controller
      */
     public function destroy(AlasanBlokirOption $alasan_blokir)
     {
-         try {
-            // Relasi di tabel mitra di set 'set null', jadi bisa dihapus
-            // PERBAIKAN: Hapus model $alasan_blokir
-            $alasan_blokir->delete();
-            return redirect()->route('admin.alasan-blokir.index')->with('success', 'Alasan blokir berhasil dihapus.');
-         } catch (\Illuminate\Database\QueryException $e) {
-             return redirect()->route('admin.alasan-blokir.index')->with('error', 'Gagal menghapus alasan: ' . $e->getMessage());
-         }
+        // Mitra yang sedang diblokir dengan alasan ini akan kehilangan keterangannya.
+        if ($alasan_blokir->mitra()->exists()) {
+            return redirect()->route('admin.alasan-blokir.index')->with('error', 'Alasan ini masih dipakai oleh mitra yang sedang diblokir, jadi belum bisa dihapus.');
+        }
+
+        $alasan_blokir->delete();
+
+        return redirect()->route('admin.alasan-blokir.index')->with('success', 'Alasan blokir berhasil dihapus.');
     }
 }

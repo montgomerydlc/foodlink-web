@@ -50,7 +50,8 @@ class RekeningBankController extends Controller
         // Keamanan: Pastikan rekening ini milik mitra yang sedang login
         $this->authorizeOwner($rekeningBank);
 
-        return view('mitra.rekening-bank.edit', compact('rekeningBank'));
+        // Penyuntingan dilakukan lewat jendela di halaman daftar.
+        return redirect()->route('mitra.rekening-bank.index');
     }
 
     /**
@@ -81,14 +82,10 @@ class RekeningBankController extends Controller
         // Keamanan: Pastikan rekening ini milik mitra yang sedang login
         $this->authorizeOwner($rekeningBank);
 
-        // Cek apakah rekening sedang dipakai di penarikan PENDING
-        $isUsedInPending = $rekeningBank->penarikanDana()
-                                       ->where('status', 'Pending')
-                                       ->exists();
-
-        if ($isUsedInPending) {
+        // Riwayat penarikan menunjuk ke rekening ini, jadi database menolak penghapusannya.
+        if ($rekeningBank->penarikanDana()->exists()) {
             return redirect()->route('mitra.rekening-bank.index')
-                             ->with('error', 'Tidak dapat menghapus rekening. Masih ada penarikan dana "Pending" yang menggunakan rekening ini.');
+                             ->with('error', 'Rekening ini tidak bisa dihapus karena sudah dipakai di riwayat penarikan dana.');
         }
 
         $rekeningBank->delete();

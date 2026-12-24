@@ -2,243 +2,126 @@
 
 namespace App\Http\Controllers\Mitra;
 
-use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
-use App\Models\Transaksi;
-use App\Models\Produk;
-use App\Models\User;
-use App\Models\Admin;
-use App\Models\Mitra;
-use App\Models\LogKeuangan;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
+use App\Exceptions\AturanBisnisException;
 use App\Exports\RiwayatTransaksiExport;
+use App\Http\Controllers\Controller;
+use App\Models\Transaksi;
+use App\Services\PesananService;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 use Maatwebsite\Excel\Facades\Excel;
+use Throwable;
 
 class RiwayatTransaksiController extends Controller
 {
-    public function index()
+    /** Batas salah memasukkan kode per pesanan, supaya kodenya tidak bisa ditebak. */
+    private const MAKS_SALAH_KODE = 5;
+
+    public function __construct(private readonly PesananService $pesanan)
     {
-        $mitraId = Auth::guard('mitra')->id();
-        $transaksis = Transaksi::where('mitra_id', $mitraId)
-                            ->with('user', 'detailTransaksi.produk')
-                            ->orderBy('waktu_pemesanan', 'desc')
-                            ->get();
-
-        // Cek model AlasanBlokirOption (opsional)
-        $alasanBlokirOptions = \App\Models\AlasanBlokirOption::orderBy('alasan_text')->get();
-
-        return view('mitra.riwayat.index', compact('transaksis', 'alasanBlokirOptions'));
     }
 
-    public function index2()
+    /** Pesanan yang sudah selesai atau batal. */
+    public function index(Request $request)
     {
-        $mitraId = Auth::guard('mitra')->id();
-        $transaksis = Transaksi::where('mitra_id', $mitraId)
-                            ->whereIn('status_pemesanan', ['paid', 'Paid', 'PAID'])
-                            ->with('user', 'detailTransaksi.produk')
-                            ->orderBy('waktu_pemesanan', 'desc')
-                            ->get();
+        $transaksis = $this->daftar($request, [Transaksi::SELESAI, Transaksi::BATAL]);
 
-        $alasanBlokirOptions = \App\Models\AlasanBlokirOption::orderBy('alasan_text')->get();
-
-        return view('mitra.pesanan.index', compact('transaksis', 'alasanBlokirOptions'));
+        return view('mitra.riwayat.index', compact('transaksis'));
     }
 
-    public function show($id)
+    /** Pesanan lunas yang belum diambil. */
+    public function index2(Request $request)
     {
-        // Kode show (jika diperlukan)
+        $transaksis = $this->daftar($request, [Transaksi::PAID, Transaksi::SIAP_DIAMBIL]);
+
+        return view('mitra.pesanan.index', compact('transaksis'));
     }
 
-    // --- FUNGSI KONFIRMASI (TERIMA PESANAN) ---
-    public function konfirmasi($id)
+    private function daftar(Request $request, array $status)
     {
-        $mitraId = Auth::guard('mitra')->id();
+        $cari = trim((string) $request->query('cari', ''));
+
+        return Transaksi::where('mitra_id', Auth::guard('mitra')->id())
+            ->whereIn('status_pemesanan', $status)
+            ->when($cari !== '', fn (Builder $q) => $q->where(fn (Builder $q) => $q
+                ->whereHas('user', fn (Builder $user) => $user->whereLike('nama_lengkap', "%{$cari}%"))
+                ->orWhereHas('detailTransaksi.produk', fn (Builder $produk) => $produk->whereLike('nama_produk', "%{$cari}%"))
+                ->orWhere(fn (Builder $q) => $q
+                    // Kode pesanan yang belum diambil dirahasiakan, jadi tidak bisa dicari.
+                    ->whereIn('status_pemesanan', [Transaksi::SELESAI, Transaksi::BATAL])
+                    ->whereLike('kode_unik_pengambilan', "%{$cari}%"))))
+            ->with('user', 'detailTransaksi.produk')
+            ->orderByDesc('waktu_pemesanan')
+            ->orderByDesc('transaksi_id')
+            ->paginate(20)
+            ->withQueryString();
+    }
+
+    // --- FUNGSI KONFIRMASI (PESANAN DIAMBIL PEMBELI) ---
+    public function konfirmasi(Request $request, int $id)
+    {
+        $data = $request->validate(['kode' => 'required|string|max:50'], [
+            'kode.required' => 'Masukkan kode pengambilan yang ditunjukkan pembeli.',
+        ]);
+
+        $kunci = "kode-ambil:{$id}";
+        if (RateLimiter::tooManyAttempts($kunci, self::MAKS_SALAH_KODE)) {
+            $menit = (int) ceil(RateLimiter::availableIn($kunci) / 60);
+
+            return back()->with('error', "Terlalu banyak kode yang salah. Coba lagi dalam {$menit} menit.");
+        }
 
         try {
-            $result = DB::transaction(function () use ($id, $mitraId) {
+            $this->pesanan->selesaikan($id, Auth::guard('mitra')->id(), $data['kode']);
+        } catch (AturanBisnisException $e) {
+            if ($e->status === 422) {
+                RateLimiter::hit($kunci, 600);
+            }
 
-                // 1. Cari & Lock Transaksi
-                $transaksi = Transaksi::where('transaksi_id', $id)
-                                     ->where('mitra_id', $mitraId)
-                                     ->lockForUpdate()
-                                     ->firstOrFail();
-
-                if (strtolower($transaksi->status_pemesanan) != 'paid') {
-                    throw new \Exception('Transaksi ini sudah diproses (selesai atau batal).');
-                }
-
-                // 2. Cari Mitra & SuperAdmin
-                $mitra = Mitra::lockForUpdate()->find($transaksi->mitra_id);
-                $superAdmin = Admin::lockForUpdate()->where('role', 'SuperAdmin')->first();
-
-                if (!$superAdmin) {
-                    throw new \Exception("Kesalahan Sistem: SuperAdmin tidak ditemukan.");
-                }
-
-                // === 3. AMBIL DATA KEUANGAN DARI TRANSAKSI ===
-                // Data ini sudah disimpan saat Checkout di Android, jadi PASTI AKURAT
-                // sesuai settingan saat user beli (misal: Layanan 500, Pajak 0.5%)
-
-                $biayaLayananUser = $transaksi->biaya_layanan_user;       // Uang dari User (misal 500)
-                $potonganPajakMitra = $transaksi->potongan_pajak_mitra;   // Uang dari Mitra (misal 50)
-                $pendapatanBersihMitra = $transaksi->pendapatan_bersih_mitra; // Hak Mitra
-
-                // --- LOGIKA JAGA-JAGA (FALLBACK) ---
-                // Hanya jalan jika data di database 0 (transaksi lama sebelum update sistem)
-                if ($pendapatanBersihMitra <= 0 && $transaksi->total_harga_poin > 0) {
-                    // Pakai settingan default database sekarang
-                    $persenPajak = \App\Models\Setting::ambil('biaya_mitra_persen', 0.5);
-                    $settingBiayaApp = \App\Models\Setting::ambil('biaya_layanan_user', 500);
-
-                    $potonganPajakMitra = ceil($transaksi->total_harga_poin * ($persenPajak / 100));
-                    $biayaLayananUser = $settingBiayaApp;
-                    $pendapatanBersihMitra = $transaksi->total_harga_poin - $potonganPajakMitra;
-
-                    // Update data transaksi biar tidak 0 lagi
-                    $transaksi->update([
-                        'biaya_layanan_user' => $biayaLayananUser,
-                        'potongan_pajak_mitra' => $potonganPajakMitra,
-                        'pendapatan_bersih_mitra' => $pendapatanBersihMitra
-                    ]);
-                }
-                // -----------------------------------
-
-                // 4. HITUNG TOTAL HAK SUPER ADMIN
-                // Pemasukan Admin = Biaya Layanan User + Potongan Mitra
-                $totalMasukAdmin = $biayaLayananUser + $potonganPajakMitra;
-
-                // 5. EKSEKUSI PINDAH SALDO (The Moment of Truth)
-                $mitra->increment('saldo_pemasukan', $pendapatanBersihMitra);
-                $superAdmin->increment('saldo_pemasukan', $totalMasukAdmin);
-
-                // 6. CATAT LOG KEUANGAN (Agar muncul di Rincian Pemasukan Admin)
-
-                // A. Log Uang Masuk ke Mitra (Penjualan Bersih)
-                LogKeuangan::create([
-                    'transaksi_id' => $transaksi->transaksi_id,
-                    'penerima_type' => Mitra::class,
-                    'penerima_id' => $mitra->mitra_id,
-                    'tipe' => 'penjualan_bersih',
-                    'jumlah' => $pendapatanBersihMitra,
-                    'keterangan' => 'Penjualan bersih produk'
-                ]);
-
-                // B. Log Uang Masuk ke Admin (Dari Potongan Mitra)
-                LogKeuangan::create([
-                    'transaksi_id' => $transaksi->transaksi_id,
-                    'penerima_type' => Admin::class,
-                    'penerima_id' => $superAdmin->admin_id,
-                    'tipe' => 'pajak_mitra',
-                    'jumlah' => $potonganPajakMitra,
-                    'keterangan' => 'Potongan biaya mitra (' . $transaksi->kode_unik_pengambilan . ')'
-                ]);
-
-                // C. Log Uang Masuk ke Admin (Dari Biaya Layanan User)
-                LogKeuangan::create([
-                    'transaksi_id' => $transaksi->transaksi_id,
-                    'penerima_type' => Admin::class,
-                    'penerima_id' => $superAdmin->admin_id,
-                    'tipe' => 'biaya_layanan', // Tipe ini penting untuk filter di dashboard
-                    'jumlah' => $biayaLayananUser,
-                    'keterangan' => 'Biaya layanan user (' . $transaksi->kode_unik_pengambilan . ')'
-                ]);
-
-                // 7. Update status transaksi
-                $transaksi->status_pemesanan = 'Selesai';
-                $transaksi->save();
-
-                return $transaksi;
-            });
-
-            return redirect()->route('mitra.pesanan.index')
-                             ->with('success', 'Transaksi selesai. Saldo masuk ke dompet Anda.');
-
-        } catch (\Exception $e) {
-            return redirect()->route('mitra.pesanan.index')
-                             ->with('error', 'Gagal konfirmasi: ' . $e->getMessage());
+            return back()->with('error', $e->getMessage());
         }
+
+        RateLimiter::clear($kunci);
+
+        return redirect()->route('mitra.pesanan.index')
+            ->with('success', 'Transaksi selesai. Saldo masuk ke dompet Anda.');
     }
 
-    // --- FUNGSI BATALKAN (TOLAK PESANAN) - INI YANG DIPERBAIKI ---
-    public function batalkan($id)
+    // --- FUNGSI BATALKAN (TOLAK PESANAN) ---
+    public function batalkan(Request $request, int $id)
     {
-        $mitraId = Auth::guard('mitra')->id();
+        $data = $request->validate(['alasan' => 'nullable|string|max:150']);
+
         try {
-            $result = DB::transaction(function () use ($id, $mitraId) {
-
-                $transaksi = Transaksi::where('transaksi_id', $id)
-                                     ->where('mitra_id', $mitraId)
-                                     ->lockForUpdate()
-                                     ->firstOrFail();
-
-                if (strtolower($transaksi->status_pemesanan) != 'paid') {
-                    throw new \Exception('Transaksi ini tidak dapat dibatalkan.');
-                }
-
-                $user = User::lockForUpdate()->findOrFail($transaksi->user_id);
-
-                // === PERBAIKAN LOGIKA REFUND 100% ===
-
-                // Kita kembalikan 'total_harga' karena ini adalah jumlah
-                // yang dipotong dari poin user saat Checkout.
-                // (Total Harga = Harga Barang + Biaya Layanan)
-                $totalRefund = $transaksi->total_harga;
-
-                // Fallback Jaga-jaga (Hanya jika data error/kosong)
-                // Kita TIDAK LAGI menghitung 0.2%, tapi menjumlahkan manual.
-                if ($totalRefund <= 0) {
-                     $totalRefund = $transaksi->total_harga_poin + $transaksi->biaya_layanan_user;
-                }
-
-                // Kembalikan poin ke user
-                $user->increment('poin_reward', $totalRefund);
-
-                // Kembalikan Stok Produk
-                $details = $transaksi->detailTransaksi; // Pastikan relasi ada di model Transaksi
-                foreach($details as $detail) {
-                    $produk = Produk::find($detail->produk_id);
-                    if($produk) {
-                        $produk->increment('stok_tersisa', $detail->jumlah);
-                        if($produk->stok_tersisa > 0 && $produk->status_produk == 'Habis') {
-                            $produk->update(['status_produk' => 'Tersedia']);
-                        }
-                    }
-                }
-
-                $transaksi->status_pemesanan = 'Batal';
-                $transaksi->save();
-
-                return $totalRefund;
-            });
-
-            return redirect()->route('mitra.pesanan.index')
-                             ->with('success', 'Transaksi dibatalkan. Poin dikembalikan penuh (' . number_format($result) . ') ke user.');
-
-        } catch (\Exception $e) {
-            return redirect()->route('mitra.pesanan.index')
-                             ->with('error', 'Gagal membatalkan: ' . $e->getMessage());
+            $refund = $this->pesanan->batalkanOlehMitra($id, Auth::guard('mitra')->id(), $data['alasan'] ?? null);
+        } catch (AturanBisnisException $e) {
+            return back()->with('error', $e->getMessage());
         }
+
+        return redirect()->route('mitra.pesanan.index')
+            ->with('success', 'Transaksi dibatalkan. Poin dikembalikan penuh (' . number_format($refund, 0, ',', '.') . ') ke user.');
     }
 
     public function exportExcel()
     {
         try {
-            $mitraId = Auth::guard('mitra')->id();
             // Membersihkan buffer output yang mungkin mengganggu PhpSpreadsheet (mencegah corrupt/500)
             if (ob_get_length() > 0) {
                 ob_end_clean();
             }
-            $fileName = 'riwayat_transaksi_mitra_' . date('Y-m-d') . '.xlsx';
-            return Excel::download(new RiwayatTransaksiExport($mitraId), $fileName);
-        } catch (\Throwable $e) {
-            // Tampilkan error aslinya agar kita tahu apa yang rusak di production
-            return response()->json([
-                'status' => 'error',
-                'message' => $e->getMessage(),
-                'file' => $e->getFile(),
-                'line' => $e->getLine()
-            ], 500);
+
+            return Excel::download(
+                new RiwayatTransaksiExport(Auth::guard('mitra')->id()),
+                'riwayat_transaksi_mitra_' . date('Y-m-d') . '.xlsx'
+            );
+        } catch (Throwable $e) {
+            Log::error('Ekspor riwayat transaksi gagal: ' . $e->getMessage(), ['exception' => $e]);
+
+            return redirect()->route('mitra.riwayat.index')
+                ->with('error', 'Berkas Excel gagal dibuat. Silakan coba lagi beberapa saat lagi.');
         }
     }
 }

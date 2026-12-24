@@ -31,7 +31,7 @@ class RegisterController extends Controller
     {
         $request->validate([
             'nama_mitra' => ['required', 'string', 'max:255'],
-            'email_bisnis' => ['required', 'string', 'email', 'max:255', 'unique:mitra,email_bisnis'], // Lebih eksplisit unique:tabel,kolom
+            'email_bisnis' => ['required', 'string', 'email:rfc,filter', 'max:255', 'unique:mitra,email_bisnis'], // Lebih eksplisit unique:tabel,kolom
             'nomor_telepon' => ['required', 'string', 'max:20'],
             'alamat' => ['required', 'string'],
             'deskripsi' => ['nullable', 'string'],

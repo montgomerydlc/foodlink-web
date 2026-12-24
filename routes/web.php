@@ -32,6 +32,7 @@ use App\Http\Controllers\Mitra\PemasukanController as MitraPemasukanController;
 use App\Http\Controllers\Mitra\RekeningBankController as MitraRekeningController;
 use App\Http\Controllers\Mitra\ForgotPasswordController; // <-- Jangan lupa ini
 use App\Http\Controllers\Mitra\VoucherController;
+use App\Http\Controllers\Mitra\UlasanController;
 
 // --- CONTROLLER UMUM ---
 use App\Http\Controllers\WelcomeController;
@@ -39,6 +40,7 @@ use Illuminate\Support\Facades\Artisan;
 
 // --- CONTROLLER USER (UMUM) ---
 use App\Http\Controllers\User\Auth\RegisterController as UserRegisterController;
+use App\Http\Controllers\User\Auth\LupaSandiController;
 
 /*
 |--------------------------------------------------------------------------
@@ -48,14 +50,14 @@ use App\Http\Controllers\User\Auth\RegisterController as UserRegisterController;
 Route::get('/', [WelcomeController::class, 'index'])->name('welcome');
 
 // Rute Publik untuk Gambar
-Route::get('mitra/{id}/logo', [\App\Http\Controllers\Mitra\ProfileController::class, 'publicLogo'])->name('mitra.logo.public');
-Route::get('mitra/produk/{id}/image', [\App\Http\Controllers\Mitra\ProdukController::class, 'displayImage'])->name('mitra.produk.image');
+Route::get('mitra/{id}/logo', [\App\Http\Controllers\Mitra\ProfileController::class, 'publicLogo'])->whereNumber('id')->name('mitra.logo.public');
+Route::get('mitra/produk/{id}/image', [\App\Http\Controllers\Mitra\ProdukController::class, 'displayImage'])->whereNumber('id')->name('mitra.produk.image');
 
 // Rute AI Chat (Frontend)
 Route::get('/chat-ai', function () {
     return view('chat-ai');
 })->name('chat.ai');
-Route::post('/chat-ai/login', [\App\Http\Controllers\AIChatController::class, 'login'])->name('chat.ai.login');
+Route::post('/chat-ai/login', [\App\Http\Controllers\AIChatController::class, 'login'])->middleware('throttle:login')->name('chat.ai.login');
 Route::post('/chat-ai/logout', [\App\Http\Controllers\AIChatController::class, 'logout'])->name('chat.ai.logout');
 
 Route::post('/api/chat', [\App\Http\Controllers\AIChatController::class, 'chat'])->name('api.chat');
@@ -68,8 +70,15 @@ Route::get('/api/chat/history', [\App\Http\Controllers\AIChatController::class, 
 Route::prefix('user')->name('user.')->group(function () {
     Route::middleware('guest:web')->group(function () {
         Route::get('register', [UserRegisterController::class, 'create'])->name('register');
-        Route::post('register', [UserRegisterController::class, 'store']);
+        Route::post('register', [UserRegisterController::class, 'store'])->middleware('throttle:daftar')->name('register.store');
     });
+
+    // Lupa kata sandi. Tautan di email dari aplikasi Android juga menuju ke sini.
+    Route::get('forgot-password', [LupaSandiController::class, 'create'])->name('password.request');
+    Route::post('forgot-password', [LupaSandiController::class, 'store'])->middleware('throttle:lupa-sandi')->name('password.email');
+    Route::get('reset-password/selesai', [LupaSandiController::class, 'selesai'])->name('password.selesai');
+    Route::get('reset-password/{token}', [LupaSandiController::class, 'edit'])->name('password.reset');
+    Route::post('reset-password', [LupaSandiController::class, 'update'])->middleware('throttle:login')->name('password.update');
 });
 
 /*
@@ -82,7 +91,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
     // 1. Rute Tamu (Belum Login)
     Route::middleware('guest:admin')->group(function () {
         Route::get('login', [AuthenticatedSessionController::class, 'create'])->name('login');
-        Route::post('login', [AuthenticatedSessionController::class, 'store']);
+        Route::post('login', [AuthenticatedSessionController::class, 'store'])->middleware('throttle:login')->name('login.store');
     });
 
     // 2. Rute Terproteksi (Sudah Login)
@@ -92,21 +101,21 @@ Route::prefix('admin')->name('admin.')->group(function () {
         // Dashboard
         Route::get('dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
-        // Pengaturan Sistem (Pajak & Biaya) - Bisa diakses Admin & SuperAdmin
-        Route::get('/pengaturan', [PengaturanController::class, 'index'])->name('pengaturan.index');
-        Route::put('/pengaturan', [PengaturanController::class, 'update'])->name('pengaturan.update');
-
         // --- KHUSUS SUPER ADMIN ---
         Route::middleware('role.admin:SuperAdmin')->group(function () {
+            // Pengaturan Sistem (Pajak & Biaya). Menunya memang hanya tampil untuk SuperAdmin.
+            Route::get('/pengaturan', [PengaturanController::class, 'index'])->name('pengaturan.index');
+            Route::put('/pengaturan', [PengaturanController::class, 'update'])->name('pengaturan.update');
+
             // Manajemen Admin Lain
-            Route::resource('admins', AdminManagementController::class);
+            Route::resource('admins', AdminManagementController::class)->except(['show']);
 
             // Alasan Blokir
             Route::resource('alasan-blokir', AlasanBlokirController::class)->except(['show']);
 
             // Keuangan SuperAdmin
             Route::get('pemasukan', [SuperPemasukanController::class, 'index'])->name('pemasukan.index');
-            Route::resource('rekening-bank', SuperRekeningController::class);
+            Route::resource('rekening-bank', SuperRekeningController::class)->except(['create', 'show']);
             Route::post('pemasukan/tarik', [SuperPemasukanController::class, 'storePenarikan'])->name('pemasukan.tarik');
 
             // Review Penarikan Mitra
@@ -124,11 +133,13 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::middleware('role.admin:Admin,SuperAdmin')->group(function () {
 
             // Kategori Usaha (Saya gabungkan di sini agar tidak duplikat)
-            Route::resource('kategori-usaha', KategoriUsahaController::class);
+            Route::resource('kategori-usaha', KategoriUsahaController::class)->except(['show']);
 
             // Penyanggahan
             Route::get('/penyanggahan', [PenyanggahanController::class, 'index'])->name('penyanggahan.index');
-            Route::put('/penyanggahan/{id}', [PenyanggahanController::class, 'update'])->name('penyanggahan.update');
+            Route::put('/penyanggahan/{sanggahan}', [PenyanggahanController::class, 'update'])->name('penyanggahan.update');
+            // Bukti sanggahan disimpan terenkripsi dan hanya bisa dibuka lewat sini.
+            Route::get('/penyanggahan/{sanggahan}/bukti/{urutan}', [PenyanggahanController::class, 'bukti'])->whereNumber('urutan')->name('penyanggahan.bukti');
 
             // Manajemen Mitra (Verifikasi & Blokir)
             Route::prefix('mitra')->name('mitra.')->group(function() {
@@ -175,21 +186,21 @@ Route::prefix('mitra')->name('mitra.')->group(function () {
         Route::get('akun-diblokir', [BlokirController::class, 'publicIndex'])->name('blokir.public');
 
     // Menangani pengiriman data sanggahan (POST) - MENGATASI ERROR mitra.blokir.public.store
-        Route::post('akun-diblokir', [BlokirController::class, 'publicStore'])->name('blokir.public.store');
+        Route::post('akun-diblokir', [BlokirController::class, 'publicStore'])->middleware('throttle:sanggahan')->name('blokir.public.store');
 
         // Login
         Route::get('login', [MitraLoginController::class, 'create'])->name('login');
-        Route::post('login', [MitraLoginController::class, 'store']);
+        Route::post('login', [MitraLoginController::class, 'store'])->middleware('throttle:login')->name('login.store');
 
         // Register
         Route::get('register', [RegisterController::class, 'create'])->name('register');
-        Route::post('register', [RegisterController::class, 'store']);
+        Route::post('register', [RegisterController::class, 'store'])->middleware('throttle:daftar')->name('register.store');
 
         // Lupa Password (Yang baru kita buat)
         Route::get('/forgot-password', [ForgotPasswordController::class, 'showLinkRequestForm'])->name('password.request');
-        Route::post('/forgot-password', [ForgotPasswordController::class, 'sendResetLinkEmail'])->name('password.email');
+        Route::post('/forgot-password', [ForgotPasswordController::class, 'sendResetLinkEmail'])->middleware('throttle:lupa-sandi')->name('password.email');
         Route::get('/reset-password/{token}', [ForgotPasswordController::class, 'showResetForm'])->name('password.reset');
-        Route::post('/reset-password', [ForgotPasswordController::class, 'reset'])->name('password.update');
+        Route::post('/reset-password', [ForgotPasswordController::class, 'reset'])->middleware('throttle:login')->name('password.update');
     });
 
     // 2. Rute Mitra Terproteksi (Wajib Login & Akun Aktif)
@@ -197,45 +208,51 @@ Route::prefix('mitra')->name('mitra.')->group(function () {
         Route::post('logout', [MitraLoginController::class, 'destroy'])->name('logout');
         Route::get('dashboard', [MitraDashboardController::class, 'index'])->name('dashboard');
 
-        // Manajemen Produk
-        Route::resource('produk', ProdukController::class);
-        Route::patch('produk/{produk}/publish', [ProdukController::class, 'publish'])->name('produk.publish');
-        Route::post('produk/{produk}/unpublish', [ProdukController::class, 'unpublish'])->name('produk.unpublish');
-
-        // Barter
-        Route::prefix('barter')->name('barter.')->group(function () {
-            Route::get('/', [BarterController::class, 'index'])->name('index');
-            Route::get('ajukan/{produk}', [BarterController::class, 'create'])->name('create');
-            Route::post('ajukan/{produk}', [BarterController::class, 'store'])->name('store');
-            Route::get('inbox', [BarterController::class, 'inbox'])->name('inbox');
-            Route::patch('{barter}/accept', [BarterController::class, 'accept'])->name('accept');
-            Route::patch('{barter}/reject', [BarterController::class, 'reject'])->name('reject');
-            Route::patch('{barter}/cancel', [BarterController::class, 'cancel'])->name('cancel');
-        });
-
-        // Edit Profil
+        // Edit Profil (mitra yang ditolak pun bisa memperbaiki datanya)
         Route::get('profile', [ProfileController::class, 'edit'])->name('profile.edit');
         Route::patch('profile', [ProfileController::class, 'update'])->name('profile.update');
         Route::get('profile/logo', [ProfileController::class, 'displayLogo'])->name('profile.logo');
 
-        // Riwayat Transaksi & Pesanan
-        Route::get('riwayat-transaksi', [RiwayatTransaksiController::class, 'index'])->name('riwayat.index');
-        Route::get('riwayat-transaksi/{id}', [RiwayatTransaksiController::class, 'show'])->name('riwayat.show');
-        Route::get('pesanan', [RiwayatTransaksiController::class, 'index2'])->name('pesanan.index');
+        // 3. Fitur berjualan: hanya untuk mitra yang sudah diverifikasi admin
+        Route::middleware('mitra.verified')->group(function () {
 
-        // Aksi Transaksi
-        Route::patch('riwayat-transaksi/{id}/konfirmasi', [RiwayatTransaksiController::class, 'konfirmasi'])->name('riwayat.konfirmasi');
-        Route::patch('riwayat-transaksi/{id}/batalkan', [RiwayatTransaksiController::class, 'batalkan'])->name('riwayat.batalkan'); // Cukup satu kali saja
+            // Manajemen Produk
+            Route::resource('produk', ProdukController::class)->except(['show']);
+            Route::patch('produk/{produk}/publish', [ProdukController::class, 'publish'])->name('produk.publish');
+            Route::patch('produk/{produk}/unpublish', [ProdukController::class, 'unpublish'])->name('produk.unpublish');
 
-        // Export Excel
-        Route::get('riwayat-transaksi/export/excel', [RiwayatTransaksiController::class, 'exportExcel'])->name('riwayat.export.excel');
+            // Barter
+            Route::prefix('barter')->name('barter.')->group(function () {
+                Route::get('/', [BarterController::class, 'index'])->name('index');
+                Route::get('ajukan/{produk}', [BarterController::class, 'create'])->name('create');
+                Route::post('ajukan/{produk}', [BarterController::class, 'store'])->name('store');
+                Route::get('inbox', [BarterController::class, 'inbox'])->name('inbox');
+                Route::patch('{barter}/accept', [BarterController::class, 'accept'])->name('accept');
+                Route::patch('{barter}/reject', [BarterController::class, 'reject'])->name('reject');
+                Route::patch('{barter}/cancel', [BarterController::class, 'cancel'])->name('cancel');
+            });
 
-        // Voucher Mitra
-        Route::resource('voucher', VoucherController::class);
+            // Riwayat Transaksi & Pesanan
+            Route::get('riwayat-transaksi', [RiwayatTransaksiController::class, 'index'])->name('riwayat.index');
+            Route::get('pesanan', [RiwayatTransaksiController::class, 'index2'])->name('pesanan.index');
 
-        // Keuangan Mitra
-        Route::get('pemasukan', [MitraPemasukanController::class, 'index'])->name('pemasukan.index');
-        Route::resource('rekening-bank', MitraRekeningController::class);
-        Route::post('pemasukan/tarik', [MitraPemasukanController::class, 'storePenarikan'])->name('pemasukan.tarik');
+            // Aksi Transaksi
+            Route::patch('riwayat-transaksi/{id}/konfirmasi', [RiwayatTransaksiController::class, 'konfirmasi'])->whereNumber('id')->name('riwayat.konfirmasi');
+            Route::patch('riwayat-transaksi/{id}/batalkan', [RiwayatTransaksiController::class, 'batalkan'])->whereNumber('id')->name('riwayat.batalkan');
+
+            // Export Excel
+            Route::get('riwayat-transaksi/export/excel', [RiwayatTransaksiController::class, 'exportExcel'])->name('riwayat.export.excel');
+
+            // Ulasan dari pembeli
+            Route::get('ulasan', [UlasanController::class, 'index'])->name('ulasan.index');
+
+            // Voucher Mitra
+            Route::resource('voucher', VoucherController::class)->except(['show']);
+
+            // Keuangan Mitra
+            Route::get('pemasukan', [MitraPemasukanController::class, 'index'])->name('pemasukan.index');
+            Route::resource('rekening-bank', MitraRekeningController::class)->except(['create', 'show']);
+            Route::post('pemasukan/tarik', [MitraPemasukanController::class, 'storePenarikan'])->name('pemasukan.tarik');
+        });
     });
 });

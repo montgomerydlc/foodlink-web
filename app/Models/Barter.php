@@ -14,6 +14,9 @@ class Barter extends Model
 
     const CREATED_AT = 'waktu_pengajuan';
 
+    /** Semua status yang dikenal kolom status_barter. */
+    public const STATUS = ['Diajukan', 'Diterima', 'Ditolak', 'Selesai', 'Dibatalkan'];
+
     /**
      * Atribut yang boleh diisi.
      * (Sudah disesuaikan dengan migrasi baru)
@@ -56,7 +59,7 @@ class Barter extends Model
 
     public function produkDiminta()
     {
-        return $this->belongsTo(Produk::class, 'produk_diminta_id', 'produk_id');
+        return $this->belongsTo(Produk::class, 'produk_diminta_id', 'produk_id')->withTrashed();
     }
 
     /**
@@ -64,6 +67,6 @@ class Barter extends Model
      */
     public function produkDitawarkan()
     {
-        return $this->belongsTo(Produk::class, 'produk_ditawarkan_id', 'produk_id');
+        return $this->belongsTo(Produk::class, 'produk_ditawarkan_id', 'produk_id')->withTrashed();
     }
 }

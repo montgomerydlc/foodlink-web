@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use App\Models\KategoriUsaha; // <-- Pastikan ini ada
+use App\Models\Mitra;
+use App\Support\GambarBase64;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rules\Password; // <-- Rules password Laravel
@@ -37,8 +39,10 @@ class ProfileController extends Controller
             'nomor_telepon' => ['required', 'string', 'max:20'],
             'alamat' => ['required', 'string'],
             'deskripsi' => ['nullable', 'string'],
+            'jam_buka' => ['nullable', 'required_with:jam_tutup', 'date_format:H:i'],
+            'jam_tutup' => ['nullable', 'required_with:jam_buka', 'date_format:H:i'],
             'kategori_usaha_id' => ['required', 'integer', 'exists:kategori_usaha,kategori_usaha_id'], // Wajib diisi mitra
-            'logo_mitra' => ['nullable', 'image', 'mimes:jpeg,png,jpg,gif,svg', 'max:2048'], // Validasi file gambar logo
+            'logo_mitra' => ['nullable', 'image', 'mimes:jpeg,png,jpg', 'max:2048'], // Validasi file gambar logo
 
             // Cara validasi password yang lebih benar:
             'current_password' => ['nullable', 'required_with:new_password', function ($attribute, $value, $fail) use ($mitra) {
@@ -57,20 +61,16 @@ class ProfileController extends Controller
         $mitra->nomor_telepon = $validated['nomor_telepon'];
         $mitra->alamat = $validated['alamat'];
         $mitra->deskripsi = $validated['deskripsi'] ?? $mitra->deskripsi; // Tetap pakai deskripsi lama jika kosong
+        $mitra->jam_buka = $validated['jam_buka'] ?? null;
+        $mitra->jam_tutup = $validated['jam_tutup'] ?? null;
         $mitra->kategori_usaha_id = $validated['kategori_usaha_id'];
 
         // Proses unggah Logo Mitra jika ada
+        $logoLama = null;
         if ($request->hasFile('logo_mitra')) {
-            $file = $request->file('logo_mitra');
-            
-            // Hapus gambar lama jika ada dan bukan base64 di storage (fallback)
-            if ($mitra->logo_mitra && !str_starts_with($mitra->logo_mitra, 'data:image')) {
-                Storage::delete($mitra->logo_mitra);
-            }
-
+            $logoLama = $mitra->logo_mitra;
             // Simpan gambar menggunakan disk default (S3 jika diset di env)
-            $path = $file->store('mitra/logo');
-            $mitra->logo_mitra = $path;
+            $mitra->logo_mitra = $request->file('logo_mitra')->store('mitra/logo');
         }
 
         // Update password hanya jika new_password diisi DAN validasi current_password lolos
@@ -84,50 +84,38 @@ class ProfileController extends Controller
 
         $mitra->save();
 
+        // Logo lama baru dihapus setelah penggantinya tersimpan. Yang berupa base64 tidak punya berkas.
+        if ($logoLama && ! str_starts_with($logoLama, 'data:image')) {
+            rescue(fn () => Storage::delete($logoLama));
+        }
+
         return back()->with('success', 'Profil berhasil diperbarui!');
     }
 
     /**
-     * Menampilkan logo mitra (Base64 -> Image response)
+     * Menampilkan logo mitra yang sedang login
      */
     public function displayLogo()
     {
-        $mitra = \Illuminate\Support\Facades\Auth::guard('mitra')->user();
-        if (!$mitra || !$mitra->logo_mitra) {
-            abort(404);
-        }
-
-        if (str_starts_with($mitra->logo_mitra, 'data:image')) {
-            preg_match('/data:image\/(.*?);base64,(.*)/', $mitra->logo_mitra, $matches);
-            if (count($matches) == 3) {
-                $mime = 'image/' . $matches[1];
-                $data = base64_decode($matches[2]);
-                return response($data)->header('Content-Type', $mime)->header('Cache-Control', 'max-age=86400');
-            }
-        }
-
-        return redirect(\Illuminate\Support\Facades\Storage::url($mitra->logo_mitra));
+        return $this->logo(Auth::guard('mitra')->user());
     }
 
     /**
      * Menampilkan logo mitra (Publik untuk API/Android)
      */
-    public function publicLogo($id)
+    public function publicLogo(int $id)
     {
-        $mitra = \App\Models\Mitra::findOrFail($id);
-        if (!$mitra->logo_mitra) {
-            abort(404);
+        return $this->logo(Mitra::findOrFail($id));
+    }
+
+    private function logo(Mitra $mitra)
+    {
+        $logo = (string) $mitra->logo_mitra;
+
+        if (str_starts_with($logo, 'data:')) {
+            return GambarBase64::respons($logo) ?? abort(404);
         }
 
-        if (str_starts_with($mitra->logo_mitra, 'data:image')) {
-            preg_match('/data:image\/(.*?);base64,(.*)/', $mitra->logo_mitra, $matches);
-            if (count($matches) == 3) {
-                $mime = 'image/' . $matches[1];
-                $data = base64_decode($matches[2]);
-                return response($data)->header('Content-Type', $mime)->header('Cache-Control', 'max-age=86400');
-            }
-        }
-
-        return redirect(\Illuminate\Support\Facades\Storage::url($mitra->logo_mitra));
+        return $logo === '' ? abort(404) : redirect(Storage::url($logo));
     }
 }

@@ -6,7 +6,8 @@
         "APP_DEBUG": "false",
         "LOG_CHANNEL": "stderr",
         "SESSION_DRIVER": "cookie",
-        "CACHE_STORE": "array",
+        "CACHE_STORE": "database",
+        "APP_LOCALE": "id",
         "APP_CONFIG_CACHE": "/tmp/config.php",
         "APP_EVENTS_CACHE": "/tmp/events.php",
         "APP_PACKAGES_CACHE": "/tmp/packages.php",
@@ -17,9 +18,16 @@
     },
     "functions": {
         "api/index.php": {
-            "runtime": "vercel-php@0.7.1"
+            "runtime": "vercel-php@0.7.1",
+            "maxDuration": 60
         }
     },
+    "crons": [
+        {
+            "path": "/api/cron/harian",
+            "schedule": "0 18 * * *"
+        }
+    ],
     "routes": [
         {
             "src": "/(css|js|images|fonts|build)/(.*)",

@@ -2,6 +2,9 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\WaktuWib;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Auth\Passwords\CanResetPassword;
@@ -9,11 +12,12 @@ use Illuminate\Contracts\Auth\CanResetPassword as CanResetPasswordContract;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
 use App\Notifications\MitraResetPasswordNotification;
+use Illuminate\Support\Facades\Storage;
 
 class Mitra extends Authenticatable
 {
     // Tambahkan HasApiTokens di sini
-    use HasApiTokens, HasFactory, Notifiable, CanResetPassword;
+    use HasApiTokens, HasFactory, Notifiable, CanResetPassword, WaktuWib;
 
     /**
      * Tentukan tabel dan primary key.
@@ -49,6 +53,7 @@ class Mitra extends Authenticatable
      */
     protected $hidden = [
         'password_hash',
+        'remember_token',
     ];
 
     /**
@@ -58,16 +63,6 @@ class Mitra extends Authenticatable
     {
         return $this->password_hash;
     }
-
-    // --- INI PERBAIKAN UNTUK ERROR 'REMEMBER TOKEN' ---
-    /**
-     * Beri tahu Laravel bahwa model ini tidak menggunakan 'remember_token'.
-     */
-    public function getRememberTokenName()
-    {
-        return null;
-    }
-    // ---------------------------------------------------
 
     public function getEmailForPasswordReset()
     {
@@ -87,7 +82,50 @@ class Mitra extends Authenticatable
         return $this->email_bisnis;
     }
 
+    public function scopeAktifDanTerverifikasi(Builder $query): Builder
+    {
+        return $query->where('status_verifikasi', 'Verified')->where('status_akun', 'Aktif');
+    }
+
+    public function bolehBerjualan(): bool
+    {
+        return $this->status_verifikasi === 'Verified' && $this->status_akun === 'Aktif';
+    }
+
+    /** Postgres mengembalikan jam beserta detiknya: "08:00:00". */
+    protected function jamBuka(): Attribute
+    {
+        return Attribute::get(fn (?string $jam) => $jam === null ? null : substr($jam, 0, 5));
+    }
+
+    protected function jamTutup(): Attribute
+    {
+        return $this->jamBuka();
+    }
+
+    /** URL logo yang bisa langsung dibuka aplikasi. */
+    public function urlLogo(): ?string
+    {
+        $logo = $this->logo_mitra;
+        if (! $logo) {
+            return null;
+        }
+
+        if (str_starts_with($logo, 'data:image')) {
+            return url('/mitra/' . $this->mitra_id . '/logo');
+        }
+
+        $url = Storage::url($logo);
+
+        return str_starts_with($url, 'http') ? $url : url($url);
+    }
+
     // --- RELASI-RELASI YANG SUDAH ANDA BUAT ---
+
+    public function ulasan()
+    {
+        return $this->hasMany(Ulasan::class, 'mitra_id', 'mitra_id');
+    }
 
     public function produk()
     {

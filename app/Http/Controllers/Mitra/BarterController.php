@@ -2,28 +2,34 @@
 
 namespace App\Http\Controllers\Mitra;
 
+use App\Exceptions\AturanBisnisException;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use App\Models\Produk;
 use App\Models\Barter;
 use App\Models\KategoriProduk;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\DB;
 
 class BarterController extends Controller
 {
     // ... (fungsi index() tidak berubah) ...
-    public function index()
+    public function index(Request $request)
     {
         $mitraId = Auth::guard('mitra')->id();
+        $cari = trim((string) $request->query('cari', ''));
         $produks = Produk::where('mitra_id', '!=', $mitraId)
-                        ->where('status_produk', 'Tersedia')
+                        ->bisaDibeli()
                         ->where('tipe_penawaran', '!=', 'Donasi')
+                        ->when($cari !== '', fn ($q) => $q->where(fn ($q) => $q
+                            ->whereLike('nama_produk', "%{$cari}%")
+                            ->orWhereHas('mitra', fn ($mitra) => $mitra->whereLike('nama_mitra', "%{$cari}%"))))
                         ->with('mitra')
-                        ->orderBy('created_at', 'desc')
-                        ->get();
+                        ->orderByDesc('created_at')
+                        ->orderByDesc('produk_id')
+                        ->paginate(12)
+                        ->withQueryString();
         $pendingOffers = Barter::where('pengaju_mitra_id', $mitraId)
                             ->where('status_barter', 'Diajukan')
                             ->where('waktu_pengajuan', '>', now()->subHours(12))
@@ -39,13 +45,11 @@ class BarterController extends Controller
     public function create(Produk $produk)
     {
         $mitraId = Auth::guard('mitra')->id();
-        if ($produk->mitra_id === $mitraId) {
-            return redirect()->route('mitra.barter.index')->with('error', 'Anda tidak bisa barter dengan diri sendiri.');
-        }
+        $this->pastikanBisaDiminta($produk, $mitraId);
 
         // Ambil produk PRIBADI yang tersedia (beserta stoknya)
         $produkPribadi = Produk::where('mitra_id', $mitraId)
-                               ->where('status_produk', 'Tersedia')
+                               ->bisaDibeli()
                                ->select('produk_id', 'nama_produk', 'stok_tersisa') // Ambil kolom yg perlu saja
                                ->get();
 
@@ -61,6 +65,7 @@ class BarterController extends Controller
     public function store(Request $request, Produk $produk)
     {
         $mitraId = Auth::guard('mitra')->id();
+        $this->pastikanBisaDiminta($produk, $mitraId);
 
         $request->validate([
             'tipe_tawaran' => ['required', Rule::in(['existing', 'manual'])],
@@ -86,9 +91,12 @@ class BarterController extends Controller
             $validated = $request->validate([
                 'produk_ditawarkan_id' => [
                     'required',
-                    Rule::exists('produk', 'produk_id')->where(function ($query) use ($mitraId) {
-                        return $query->where('mitra_id', $mitraId)->where('status_produk', 'Tersedia'); // Pastikan produknya tersedia
-                    })
+                    'integer',
+                    function ($attribute, $value, $fail) use ($mitraId) {
+                        if (! Produk::where('mitra_id', $mitraId)->bisaDibeli()->whereKey($value)->exists()) {
+                            $fail('Produk yang Anda tawarkan sudah tidak tersedia.');
+                        }
+                    },
                 ],
                 // Validasi Kuantitas
                 'jumlah_ditawarkan' => [
@@ -122,9 +130,9 @@ class BarterController extends Controller
                 'nama_barang_manual' => 'required|string|max:255',
                 'deskripsi_barang_manual' => 'required|string|max:1000',
                 'foto_barang_manual' => 'required|image|mimes:jpeg,png,jpg|max:1024',
-                'bukti_struk' => 'nullable|image|mimes:jpeg,png,jpg,pdf|max:1024',
+                'bukti_struk' => 'nullable|file|mimes:jpeg,png,jpg,pdf|max:1024',
                 'kategori_id' => 'required|exists:kategori_produk,kategori_id',
-                'harga_perkiraan' => 'required|numeric|min:0',
+                'harga_perkiraan' => 'required|integer|min:0|max:50000000',
              ]);
             $fotoPath = $request->file('foto_barang_manual')->store('barter/manual_foto');
             $dataToSave['foto_barang_manual'] = $fotoPath;
@@ -153,27 +161,23 @@ class BarterController extends Controller
         $tawaranTerkirim = Barter::where('pengaju_mitra_id', $mitraId)
                             ->with('penerimaMitra', 'produkDiminta', 'produkDitawarkan')
                             ->orderBy('waktu_pengajuan', 'desc')
-                            ->get();
+                            ->paginate(10, ['*'], 'hal_terkirim')->withQueryString();
         $tawaranDiterima = Barter::where('penerima_mitra_id', $mitraId)
                             ->with('pengajuMitra', 'produkDiminta', 'produkDitawarkan')
                             ->orderBy('waktu_pengajuan', 'desc')
-                            ->get();
+                            ->paginate(10, ['*'], 'hal_diterima')->withQueryString();
         return view('mitra.barter.inbox', compact('tawaranTerkirim', 'tawaranDiterima'));
     }
     public function reject(Barter $barter)
     {
         if ($barter->penerima_mitra_id !== Auth::guard('mitra')->id()) { abort(403); }
-        if ($barter->status_barter !== 'Diajukan') { return redirect()->route('mitra.barter.inbox')->with('error', 'Tawaran ini sudah tidak valid.'); }
-        $barter->status_barter = 'Ditolak';
-        $barter->save();
+        if (! $this->tutupTawaran($barter, 'Ditolak')) { return redirect()->route('mitra.barter.inbox')->with('error', 'Tawaran ini sudah tidak valid.'); }
         return redirect()->route('mitra.barter.inbox')->with('success', 'Barter berhasil ditolak.');
     }
     public function cancel(Barter $barter)
     {
         if ($barter->pengaju_mitra_id !== Auth::guard('mitra')->id()) { abort(403); }
-        if ($barter->status_barter !== 'Diajukan') { return redirect()->route('mitra.barter.inbox')->with('error', 'Tawaran ini tidak bisa dibatalkan.'); }
-        $barter->status_barter = 'Dibatalkan';
-        $barter->save();
+        if (! $this->tutupTawaran($barter, 'Dibatalkan')) { return redirect()->route('mitra.barter.inbox')->with('error', 'Tawaran ini tidak bisa dibatalkan.'); }
         return redirect()->route('mitra.barter.inbox')->with('success', 'Tawaran barter dibatalkan.');
     }
 
@@ -199,18 +203,29 @@ class BarterController extends Controller
                 $barter = Barter::lockForUpdate()->find($barter->barter_id);
 
                 if ($barter->status_barter !== 'Diajukan') {
-                    throw new \Exception('Tawaran ini sudah diproses atau direject.');
+                    throw new AturanBisnisException('Tawaran ini sudah diproses.');
                 }
 
+                // Kedua produk dikunci dengan urutan yang selalu sama, supaya dua barter yang
+                // saling bersilangan tidak saling menunggu.
+                $produk = Produk::whereIn('produk_id', array_filter([$barter->produk_diminta_id, $barter->produk_ditawarkan_id]))
+                    ->orderBy('produk_id')
+                    ->lockForUpdate()
+                    ->get()
+                    ->keyBy('produk_id');
+
                 // A. Produk yang diminta (Dimiliki Mitra B [Penerima])
-                $produkDiminta = Produk::lockForUpdate()->find($barter->produk_diminta_id);
+                $produkDiminta = $produk->get($barter->produk_diminta_id);
 
                 // RE-VALIDATION 1: Pastikan produk yang diminta masih tersedia dan belum ditarik / dibeli user
                 if (!$produkDiminta) {
-                    throw new \Exception('Produk yang Anda tawarkan sudah dihapus dari sistem.');
+                    throw new AturanBisnisException('Produk Anda yang diminta sudah dihapus dari sistem.');
                 }
                 if ($produkDiminta->status_produk !== 'Tersedia' || $produkDiminta->mitra_id !== $barter->penerima_mitra_id) {
-                    throw new \Exception('Produk yang Anda tawarkan sudah tidak tersedia, terjual, atau telah Anda tarik.');
+                    throw new AturanBisnisException('Produk Anda yang diminta sudah tidak tersedia, terjual, atau telah Anda tarik.');
+                }
+                if ($produkDiminta->sudahKedaluwarsa()) {
+                    throw new AturanBisnisException('Produk Anda yang diminta sudah kedaluwarsa, jadi tidak bisa dibarter.');
                 }
 
                 $produkDiminta->mitra_id = $barter->pengaju_mitra_id; // Pindah ke Pengaju (A)
@@ -220,18 +235,20 @@ class BarterController extends Controller
                 // B. Produk yang ditawarkan (Dimiliki Mitra A [Pengaju])
                 // Opsi 1: Jika pengaju menawarkan produknya yang sudah ada
                 if ($barter->produk_ditawarkan_id) {
-                    $produkDitawarkanAsli = Produk::lockForUpdate()->find($barter->produk_ditawarkan_id);
-                    
-                    if (!$produkDitawarkanAsli) {
-                        throw new \Exception('Produk dari pihak pengaju sudah dihapus dari sistem.');
+                    $produkDitawarkanAsli = $produk->get($barter->produk_ditawarkan_id);
+
+                    // RE-VALIDATION 2: Pastikan produk pengaju masih miliknya, tersedia, dan stoknya cukup
+                    if (!$produkDitawarkanAsli || $produkDitawarkanAsli->mitra_id !== $barter->pengaju_mitra_id) {
+                        throw new AturanBisnisException('Produk dari pihak pengaju sudah tidak ada.');
                     }
-                    
-                    // RE-VALIDATION 2: Pastikan produk pengaju masih tersedia dan stoknya cukup
                     if ($produkDitawarkanAsli->status_produk !== 'Tersedia') {
-                         throw new \Exception('Produk dari pihak pengaju sudah ditarik atau habis.');
+                         throw new AturanBisnisException('Produk dari pihak pengaju sudah ditarik atau habis.');
+                    }
+                    if ($produkDitawarkanAsli->sudahKedaluwarsa()) {
+                        throw new AturanBisnisException('Produk dari pihak pengaju sudah kedaluwarsa.');
                     }
                     if ($produkDitawarkanAsli->stok_tersisa < $barter->jumlah_ditawarkan) {
-                        throw new \Exception("Stok produk pengaju tersisa ({$produkDitawarkanAsli->stok_tersisa}), tidak cukup untuk barter ini (memerlukan {$barter->jumlah_ditawarkan}).");
+                        throw new AturanBisnisException("Stok produk pengaju tersisa ({$produkDitawarkanAsli->stok_tersisa}), tidak cukup untuk barter ini (memerlukan {$barter->jumlah_ditawarkan}).");
                     }
 
                     // 1. Kurangi stok produk ASLI milik Mitra A
@@ -287,13 +304,33 @@ class BarterController extends Controller
                 // 5. Set status barter menjadi Selesai
                 $barter->status_barter = 'Selesai';
                 $barter->save();
-            });
+            }, 3);
 
             return redirect()->route('mitra.barter.inbox')->with('success', 'Barter berhasil diterima! Produk telah ditransfer dan ditambahkan ke daftar produk Anda sebagai draft.');
-        } catch (\Exception $e) {
+        } catch (AturanBisnisException $e) {
             return redirect()->route('mitra.barter.inbox')->with('error', $e->getMessage());
         }
     }
 
-    // ... (Fungsi reject() dan cancel() tidak perlu diubah) ...
+    /**
+     * Status diperiksa dan diubah dalam satu perintah, supaya tawaran yang sedang diterima
+     * pada saat yang sama tidak tertimpa menjadi ditolak atau dibatalkan.
+     */
+    private function tutupTawaran(Barter $barter, string $status): bool
+    {
+        return Barter::whereKey($barter->barter_id)
+            ->where('status_barter', 'Diajukan')
+            ->update(['status_barter' => $status]) === 1;
+    }
+
+    /** Diperiksa di server, karena alamat formulirnya bisa dibuka untuk produk apa saja. */
+    private function pastikanBisaDiminta(Produk $produk, int $mitraId): void
+    {
+        if ($produk->mitra_id === $mitraId) {
+            throw new AturanBisnisException('Anda tidak bisa barter dengan diri sendiri.');
+        }
+        if ($produk->tipe_penawaran === 'Donasi' || ! Produk::bisaDibeli()->whereKey($produk->produk_id)->exists()) {
+            throw new AturanBisnisException('Produk ini sudah tidak tersedia untuk barter.');
+        }
+    }
 }

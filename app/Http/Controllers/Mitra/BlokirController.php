@@ -7,6 +7,9 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use App\Models\PenyanggahanMitra;
 use App\Models\Mitra;
+use App\Services\BerkasSanggahan;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 class BlokirController extends Controller
 {
@@ -21,11 +24,11 @@ class BlokirController extends Controller
     /**
      * Memproses Sanggahan (Versi Publik)
      */
-    public function publicStore(Request $request)
+    public function publicStore(Request $request, BerkasSanggahan $berkas)
     {
         $request->validate([
             'email_bisnis' => 'required|email|exists:mitra,email_bisnis', // Cek email harus ada di DB
-            'alasan_sanggah' => 'required|string|min:20',
+            'alasan_sanggah' => 'required|string|min:20|max:5000',
             'bukti_files.*' => 'required|mimes:jpg,jpeg,png,pdf|max:2048',
             'bukti_files' => 'required|array|min:1|max:5',
         ]);
@@ -47,18 +50,13 @@ class BlokirController extends Controller
             return back()->with('error', 'Anda sudah mengirimkan sanggahan sebelumnya dan sedang kami proses. Mohon tunggu keputusan Admin sebelum mengirim lagi.');
         }
 
-        // 4. Proses Upload File
-        $filePaths = [];
-        if ($request->hasFile('bukti_files')) {
-            try {
-                foreach ($request->file('bukti_files') as $file) {
-                    // Gunakan S3 karena Vercel bersifat Read-Only
-                    $filePaths[] = $file->store('sanggahan', 's3');
-                }
-            } catch (\Exception $e) {
-                // Kembalikan ke halaman sebelumnya dengan pesan error yang elegan
-                return back()->with('error', 'Gagal mengupload file ke server. Pastikan pengaturan Supabase (Kunci Rahasia/Region) di Vercel Anda sudah benar!');
-            }
+        // 4. Simpan bukti dalam keadaan terenkripsi
+        try {
+            $filePaths = array_map(fn ($file) => $berkas->simpan($file), array_values($request->file('bukti_files')));
+        } catch (Throwable $e) {
+            Log::error('Bukti sanggahan gagal diunggah: ' . $e->getMessage());
+
+            return back()->withInput()->with('error', 'Berkas bukti gagal diunggah. Silakan coba lagi beberapa saat lagi.');
         }
 
         // 5. Simpan ke Database

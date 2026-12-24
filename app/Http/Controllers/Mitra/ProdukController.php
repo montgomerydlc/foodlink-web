@@ -3,11 +3,14 @@
 namespace App\Http\Controllers\Mitra;
 
 use App\Http\Controllers\Controller;
-use App\Models\Produk;
 use App\Models\KategoriProduk;
+use App\Models\Produk;
+use App\Support\GambarBase64;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 
 class ProdukController extends Controller
 {
@@ -24,13 +27,17 @@ class ProdukController extends Controller
     /**
      * Tampilkan daftar produk.
      */
-    public function index()
+    public function index(Request $request)
     {
-        $mitraId = Auth::guard('mitra')->id();
-        $produks = Produk::where('mitra_id', $mitraId)
-                        ->with('kategori')
-                        ->orderBy('created_at', 'desc')
-                        ->get();
+        $cari = trim((string) $request->query('cari', ''));
+
+        $produks = Produk::where('mitra_id', Auth::guard('mitra')->id())
+            ->when($cari !== '', fn ($q) => $q->whereLike('nama_produk', "%{$cari}%"))
+            ->with('kategori')
+            ->orderByDesc('created_at')
+            ->orderByDesc('produk_id')
+            ->paginate(20)
+            ->withQueryString();
 
         return view('mitra.produk.index', compact('produks'));
     }
@@ -44,44 +51,48 @@ class ProdukController extends Controller
         return view('mitra.produk.create', compact('kategoris'));
     }
 
+    /** Aturan yang sama untuk menambah dan mengubah produk. */
+    private function aturan(): array
+    {
+        return [
+            'kategori_id' => 'required|exists:kategori_produk,kategori_id',
+            'nama_produk' => 'required|string|max:255',
+            'deskripsi' => 'nullable|string|max:5000',
+            'tipe_penawaran' => 'required|in:Jual-Cepat,Donasi',
+            // Rupiah tanpa pecahan, dan masih muat di kolom decimal(10,2).
+            'harga_normal' => 'required|integer|min:0|max:50000000',
+            'harga_diskon' => 'required|integer|min:0|lte:harga_normal',
+            'waktu_ambil_selesai' => 'required|date|after:waktu_ambil_mulai',
+            'foto_produk' => 'nullable|image|mimes:jpeg,png,jpg|max:1024',
+        ];
+    }
+
     /**
      * Simpan produk baru.
      */
     public function store(Request $request)
     {
-        // Validasi
-        $validated = $request->validate([
-            'kategori_id' => 'required|exists:kategori_produk,kategori_id',
-            'nama_produk' => 'required|string|max:255',
-            'deskripsi' => 'nullable|string',
-            'tipe_penawaran' => 'required|in:Jual-Cepat,Donasi',
-            'harga_normal' => 'required|numeric|min:0',
-            'harga_diskon' => 'required|numeric|min:0|lte:harga_normal',
-            'stok_awal' => 'required|integer|min:1',
-            'waktu_kadaluarsa' => 'required|date',
-            'waktu_ambil_mulai' => 'required|date|after_or_equal:now',
-            'waktu_ambil_selesai' => 'required|date|after:waktu_ambil_mulai',
-
-            // --- PERUBAHAN DI SINI ---
-            // Mengubah max:2048 (2MB) menjadi max:1024 (1MB)
-            'foto_produk' => 'nullable|image|mimes:jpeg,png,jpg|max:1024',
+        $data = $request->validate($this->aturan() + [
+            'stok_awal' => 'required|integer|min:1|max:100000',
+            'waktu_kadaluarsa' => 'required|date|after:now',
+            // Isian waktunya hanya sampai menit, jadi menit yang sedang berjalan masih boleh.
+            'waktu_ambil_mulai' => 'required|date|after_or_equal:' . now()->startOfMinute()->toDateTimeString(),
+        ], [
+            'waktu_kadaluarsa.after' => 'Waktu kedaluwarsa harus di masa depan.',
+            'waktu_ambil_mulai.after_or_equal' => 'Waktu mulai pengambilan tidak boleh di masa lalu.',
         ]);
 
-        $mitraId = Auth::guard('mitra')->id();
-        $dataToSave = array_merge($validated, [
-            'mitra_id' => $mitraId,
-            'stok_tersisa' => $validated['stok_awal'],
-            'status_produk' => 'Ditarik',
-            'harga_normal' => ($validated['tipe_penawaran'] === 'Donasi') ? 0 : $validated['harga_normal'],
-            'harga_diskon' => ($validated['tipe_penawaran'] === 'Donasi') ? 0 : $validated['harga_diskon'],
-        ]);
+        $data = $this->gratiskanDonasi($data);
 
         if ($request->hasFile('foto_produk')) {
-            $path = $request->file('foto_produk')->store('produk');
-            $dataToSave['foto_produk'] = $path;
+            $data['foto_produk'] = $request->file('foto_produk')->store('produk');
         }
 
-        Produk::create($dataToSave);
+        Produk::create($data + [
+            'mitra_id' => Auth::guard('mitra')->id(),
+            'stok_tersisa' => $data['stok_awal'],
+            'status_produk' => 'Ditarik',
+        ]);
 
         return redirect()->route('mitra.produk.index')->with('success', 'Produk berhasil ditambahkan!');
     }
@@ -103,60 +114,70 @@ class ProdukController extends Controller
     {
         $this->checkOwnership($produk); // Otorisasi
 
-        $validated = $request->validate([
-            'kategori_id' => 'required|exists:kategori_produk,kategori_id',
-            'nama_produk' => 'required|string|max:255',
-            'deskripsi' => 'nullable|string',
-            'tipe_penawaran' => 'required|in:Jual-Cepat,Donasi',
-            'harga_normal' => 'required|numeric|min:0',
-            'harga_diskon' => 'required|numeric|min:0|lte:harga_normal',
-            'stok_awal' => 'required|integer|min:0',
+        $data = $request->validate($this->aturan() + [
+            'stok_awal' => 'required|integer|min:0|max:100000',
             'stok_tersisa' => 'required|integer|min:0|lte:stok_awal',
+            'stok_semula' => 'nullable|integer',
             'waktu_kadaluarsa' => 'required|date',
             'waktu_ambil_mulai' => 'required|date',
-            'waktu_ambil_selesai' => 'required|date|after:waktu_ambil_mulai',
             'status_produk' => 'required|in:Tersedia,Habis,Ditarik',
-
-            // --- PERUBAHAN DI SINI ---
-            // Mengubah max:2048 (2MB) menjadi max:1024 (1MB)
-            'foto_produk' => 'nullable|image|mimes:jpeg,png,jpg|max:1024',
         ]);
 
-        $dataToUpdate = $validated;
+        $data = $this->gratiskanDonasi($data);
+        $stokSemula = $data['stok_semula'] ?? null;
+        unset($data['stok_semula']);
 
-        if ($validated['tipe_penawaran'] === 'Donasi') {
-            $dataToUpdate['harga_normal'] = 0;
-            $dataToUpdate['harga_diskon'] = 0;
+        $fotoBaru = $request->file('foto_produk')?->store('produk');
+        if ($fotoBaru) {
+            $data['foto_produk'] = $fotoBaru;
         }
 
-        // Logika Update Foto
-        if ($request->hasFile('foto_produk')) {
-            // Hapus file lama di storage JIKA formatnya BUKAN base64
-            if ($produk->foto_produk && !str_starts_with($produk->foto_produk, 'data:image')) {
-                Storage::delete($produk->foto_produk);
+        DB::transaction(function () use ($produk, $data, $stokSemula, $fotoBaru) {
+            $produk = Produk::lockForUpdate()->findOrFail($produk->produk_id);
+
+            // Ada pembelian selagi form ini terbuka. Tanpa pemeriksaan ini stok yang sudah
+            // terjual muncul lagi dan toko menjual barang yang tidak ada.
+            if ($stokSemula !== null && (int) $stokSemula !== $produk->stok_tersisa) {
+                throw ValidationException::withMessages([
+                    'stok_tersisa' => "Stok berubah menjadi {$produk->stok_tersisa} karena ada pesanan masuk. Periksa kembali stoknya lalu simpan lagi.",
+                ]);
             }
-            
-            $path = $request->file('foto_produk')->store('produk');
-            $dataToUpdate['foto_produk'] = $path;
-        }
 
-        $produk->update($dataToUpdate);
+            if ($fotoBaru) {
+                $produk->hapusBerkasFoto();
+            }
+
+            $produk->fill($data);
+
+            if ($produk->status_produk === 'Tersedia') {
+                if ($produk->stok_tersisa <= 0) {
+                    $produk->status_produk = 'Habis';
+                } elseif ($alasan = $this->alasanTidakBisaTerbit($produk)) {
+                    throw ValidationException::withMessages(['status_produk' => $alasan]);
+                }
+            }
+
+            $produk->save();
+        });
 
         return redirect()->route('mitra.produk.index')->with('success', 'Produk berhasil diperbarui!');
     }
 
     /**
-     * Hapus produk dari database.
+     * Hapus produk. Yang pernah dipesan hanya diarsipkan, supaya riwayat pesanan pembeli
+     * dan pembukuannya tetap utuh.
      */
     public function destroy(Produk $produk)
     {
         $this->checkOwnership($produk); // Otorisasi
 
-        if ($produk->foto_produk && !str_starts_with($produk->foto_produk, 'data:image')) {
-            Storage::delete($produk->foto_produk);
+        if ($produk->detailTransaksi()->exists()) {
+            $produk->update(['status_produk' => 'Ditarik']);
+            $produk->delete();
+        } else {
+            $produk->forceDelete();
+            $produk->hapusBerkasFoto();
         }
-
-        $produk->delete();
 
         return redirect()->route('mitra.produk.index')->with('success', 'Produk berhasil dihapus.');
     }
@@ -165,6 +186,10 @@ class ProdukController extends Controller
     {
         // Pastikan produk ini milik mitra yang sedang login
         $this->checkOwnership($produk);
+
+        if ($alasan = $this->alasanTidakBisaTerbit($produk)) {
+            return redirect()->route('mitra.produk.index')->with('error', $alasan);
+        }
 
         $produk->status_produk = 'Tersedia';
         $produk->save();
@@ -183,26 +208,36 @@ class ProdukController extends Controller
         return redirect()->route('mitra.produk.index')->with('success', 'Produk berhasil ditarik (draft).');
     }
 
+    /** Produk yang tidak bisa dibeli siapa pun tidak perlu tampil sebagai "Tersedia". */
+    private function alasanTidakBisaTerbit(Produk $produk): ?string
+    {
+        return match (true) {
+            $produk->stok_tersisa <= 0 => 'Stoknya habis. Tambah stoknya dulu sebelum dipublikasikan.',
+            $produk->sudahKedaluwarsa() => 'Produk ini sudah kedaluwarsa, jadi tidak bisa dipublikasikan. Perbarui waktu kedaluwarsanya dulu.',
+            $produk->waktuAmbilLewat() => 'Waktu pengambilan produk ini sudah lewat. Perbarui waktunya dulu sebelum dipublikasikan.',
+            default => null,
+        };
+    }
+
+    private function gratiskanDonasi(array $data): array
+    {
+        return $data['tipe_penawaran'] === 'Donasi'
+            ? ['harga_normal' => 0, 'harga_diskon' => 0] + $data
+            : $data;
+    }
+
     /**
      * Tampilkan gambar produk tanpa membebani HTML payload
      */
-    public function displayImage($id)
+    public function displayImage(int $id)
     {
-        $produk = Produk::findOrFail($id);
+        // Produk yang sudah diarsipkan masih tampil di riwayat pesanan.
+        $foto = (string) Produk::withTrashed()->findOrFail($id)->foto_produk;
 
-        if (str_starts_with($produk->foto_produk, 'data:image')) {
-            preg_match('/data:image\/(.*?);base64,(.*)/', $produk->foto_produk, $matches);
-            if (count($matches) == 3) {
-                $mime = 'image/' . $matches[1];
-                $data = base64_decode($matches[2]);
-                return response($data)->header('Content-Type', $mime)->header('Cache-Control', 'max-age=86400');
-            }
+        if (str_starts_with($foto, 'data:')) {
+            return GambarBase64::respons($foto) ?? abort(404);
         }
 
-        if ($produk->foto_produk) {
-            return redirect(\Illuminate\Support\Facades\Storage::url($produk->foto_produk));
-        }
-
-        abort(404);
+        return $foto === '' ? abort(404) : redirect(Storage::url($foto));
     }
 }

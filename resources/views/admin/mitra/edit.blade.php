@@ -27,9 +27,7 @@
                         <strong>Oops! Ada kesalahan:</strong>
                         <ul class="mb-0 mt-2">
                             @foreach ($errors->all() as $error)
-                                @if(!Str::contains($error, 'password'))
-                                    <li>{{ $error }}</li>
-                                @endif
+                                <li>{{ $error }}</li>
                             @endforeach
                         </ul>
                         <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
@@ -74,7 +72,7 @@
                         <div class="mb-3">
                             <label for="kategori_usaha_id" class="form-label">Kategori Usaha</label>
                             <select id="kategori_usaha_id" name="kategori_usaha_id" class="form-select @error('kategori_usaha_id') is-invalid @enderror">
-                                <option value="">-- Tidak Ada Kategori --</option>
+                                <option value="">-- Pilih Kategori --</option>
                                 @foreach($kategoriUsaha as $kategori)
                                     <option value="{{ $kategori->kategori_usaha_id }}" {{ old('kategori_usaha_id', $mitra->kategori_usaha_id) == $kategori->kategori_usaha_id ? 'selected' : '' }}>
                                         {{ $kategori->nama_kategori }}
@@ -123,7 +121,7 @@
                         <!-- Password Baru -->
                         <div class="mb-3">
                             <label for="password_baru" class="form-label">Password Baru</label>
-                            <input type="password" id="password_baru" name="password_baru" class="form-control @error('password_baru') is-invalid @enderror">
+                            <input type="password" id="password_baru" name="password_baru" minlength="8" autocomplete="new-password" placeholder="Minimal 8 karakter" class="form-control @error('password_baru') is-invalid @enderror">
                         </div>
                     </div>
                     <div class="col-md-6">

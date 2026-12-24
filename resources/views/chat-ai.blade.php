@@ -800,7 +800,7 @@
                 </div>
 
                 <div class="chat-footer">
-                    <input type="text" class="chat-input" id="chatInput" placeholder="Ketik pertanyaan atau data biaya makanan Anda di sini..." autocomplete="off">
+                    <input type="text" class="chat-input" id="chatInput" placeholder="Ketik pertanyaan atau data biaya makanan Anda di sini..." autocomplete="off" maxlength="{{ $isLoggedIn ? 1000 : 500 }}">
                     <button class="chat-send-btn" id="chatSendBtn" title="Kirim Pesan">
                         <i class="fas fa-paper-plane"></i>
                     </button>
@@ -809,10 +809,10 @@
                 <!-- Model Info -->
                 <div class="text-center mt-3 d-flex flex-column align-items-center gap-2" style="font-size: 0.75rem; color: #94a3b8;">
                     @if($isLoggedIn)
-                        <div class="d-flex align-items-center gap-2">
+                        <div class="d-flex align-items-center gap-2 mw-100">
                             <i class="fas fa-bolt text-warning"></i>
                             <span>Pilih Model AI:</span>
-                            <select id="modelSelect" class="form-select form-select-sm rounded-pill px-3 shadow-sm border-0" style="width: auto; font-size: 0.8rem; background-color: #f1f5f9;">
+                            <select id="modelSelect" class="form-select form-select-sm rounded-pill ps-3 pe-5 shadow-sm border-0" style="width: auto; min-width: 0; text-overflow: ellipsis; font-size: 0.8rem; background-color: #f1f5f9;">
                                 <option value="deepseek-v4-flash" selected>DeepSeek V4 Flash (Pilihan Utama & Cepat)</option>
                                 <option value="deepseek-v4-pro">DeepSeek V4 Pro (Penalaran & Kalkulasi)</option>
                                 <option value="deepseek-v4.1-flash">DeepSeek V4.1 Flash (Terbaru & Ringkas)</option>
@@ -886,8 +886,9 @@
     <!-- Login Modal -->
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.3"></script>
     <script>
         const isLoggedIn = {{ $isLoggedIn ? 'true' : 'false' }};
         let currentSessionId = null;
@@ -964,7 +965,9 @@
 
                 if (limitObj.remaining <= 0) {
                     document.getElementById('chatInput').disabled = true;
-                    document.getElementById('chatInput').placeholder = 'Limit harian tercapai. Coba besok lagi.';
+                    document.getElementById('chatInput').placeholder = isLoggedIn
+                        ? 'Limit harian tercapai. Coba besok lagi.'
+                        : 'Batas pesan tanpa login tercapai. Silakan login untuk melanjutkan.';
                     document.getElementById('chatSendBtn').disabled = true;
                 }
             }
@@ -1003,19 +1006,6 @@
                     console.error("Failed to create session", e);
                 }
             });
-
-            // Load Sessions
-            async function loadSessions() {
-                try {
-                    const res = await fetch('/api/chat/sessions');
-                    const data = await res.json();
-                    if (data.success) {
-                        renderHistoryList(data.sessions);
-                    }
-                } catch (e) {
-                    console.error("Failed to load sessions", e);
-                }
-            }
 
             function renderHistoryList(sessions) {
                 historyList.innerHTML = '';
@@ -1125,16 +1115,32 @@
                             loadSessions();
                         }
                     } else {
-                        renderBotMessage(data.reply || 'Terjadi kesalahan sistem.', false);
+                        if (data.limit) {
+                            updateLimitUI(data.limit);
+                        }
+                        renderBotMessage(data.reply || data.message || 'Terjadi kesalahan sistem.', false);
                     }
                 } catch (error) {
                     removeTypingIndicator(typingId);
                     renderBotMessage('Terjadi kesalahan koneksi saat menghubungi server AI.', false);
                 } finally {
                     isWaitingForResponse = false;
-                    chatSendBtn.disabled = false;
+                    chatSendBtn.disabled = chatInput.disabled; // Tetap terkunci bila jatah habis
                     chatInput.focus();
                 }
+            }
+
+            // Teks dari AI maupun pengguna tidak boleh menjadi kode HTML di halaman ini.
+            function aman(teks) {
+                const wadah = document.createElement('div');
+                wadah.textContent = teks ?? '';
+                return wadah.innerHTML.replace(/"/g, '&quot;');
+            }
+
+            function markdownAman(teks) {
+                if (!window.marked || !window.DOMPurify) return aman(teks).replace(/\n/g, '<br>');
+                // Jawaban AI tidak perlu gambar luar, gaya sendiri, atau formulir.
+                return DOMPurify.sanitize(marked.parse(teks), { FORBID_TAGS: ['img', 'style', 'form'] });
             }
 
             // Anti-LaTeX Cleaner (Mencegah tampilan rumus matematika rusak seperti $$\text{...}$$)
@@ -1204,7 +1210,7 @@
                                 <span class="badge bg-success bg-opacity-10 text-success p-2 rounded-circle">
                                     <i class="fas ${isBar ? 'fa-chart-bar' : 'fa-chart-pie'}"></i>
                                 </span>
-                                <span class="chart-title">${c.data.title || 'Grafik Komposisi Biaya & Margin'}</span>
+                                <span class="chart-title">${aman(c.data.title || 'Grafik Komposisi Biaya & Margin')}</span>
                             </div>
                             <span class="badge bg-light text-muted border px-2 py-1" style="font-size: 0.72rem;">
                                 <i class="fas fa-chart-simple text-success me-1"></i> Interaktif
@@ -1295,7 +1301,7 @@
                                 <span class="badge bg-success bg-opacity-10 text-success p-2 rounded-circle">
                                     <i class="fas fa-calculator"></i>
                                 </span>
-                                <span class="calc-title">Simulator Margin & Laba: ${menu}</span>
+                                <span class="calc-title">Simulator Margin & Laba: ${aman(menu)}</span>
                             </div>
                             <span class="badge bg-success text-white px-2 py-1" style="font-size: 0.75rem;">
                                 Modal HPP: Rp ${hpp.toLocaleString('id-ID')}
@@ -1427,7 +1433,7 @@
                     msgDiv.style.opacity = '1';
                     msgDiv.style.transform = 'none';
                 }
-                msgDiv.innerHTML = marked.parse(markdownText);
+                msgDiv.innerHTML = markdownAman(markdownText);
                 postProcessInteractiveWidgets(msgDiv, charts, calculators);
                 appendChatActions(msgDiv, text);
                 chatBody.appendChild(msgDiv);
@@ -1449,7 +1455,7 @@
                     msgDiv.style.transform = 'translateY(0)';
                 }
 
-                msgDiv.innerHTML = text.replace(/\n/g, '<br>');
+                msgDiv.innerHTML = aman(text).replace(/\n/g, '<br>');
                 chatBody.appendChild(msgDiv);
                 scrollToBottom();
             }

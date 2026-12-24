@@ -47,7 +47,8 @@ return [
     |
     */
 
-    'expiration' => null,
+    // 90 hari. Token yang hilang bersama HP-nya tidak berlaku selamanya.
+    'expiration' => (int) env('SANCTUM_EXPIRATION', 60 * 24 * 90),
 
     /*
     |--------------------------------------------------------------------------

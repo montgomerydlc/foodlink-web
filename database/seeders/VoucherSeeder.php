@@ -3,20 +3,27 @@
 namespace Database\Seeders;
 
 use Illuminate\Database\Seeder;
+use App\Models\Mitra;
 use App\Models\MitraVoucher;
 use Carbon\Carbon;
 
 class VoucherSeeder extends Seeder
 {
     /**
-     * Run the database seeds.
+     * Voucher contoh, dipanggil dari DemoSeeder.
      */
     public function run(): void
     {
-        MitraVoucher::updateOrCreate(
+        // Voucher harus dimiliki sebuah toko.
+        $mitraId = Mitra::where('status_verifikasi', 'Verified')->value('mitra_id');
+        if (! $mitraId) {
+            return;
+        }
+
+        MitraVoucher::firstOrCreate(
             ['kode_voucher' => 'DISKON10K'],
             [
-                'mitra_id'        => 1,
+                'mitra_id'        => $mitraId,
                 'nama_voucher'    => 'Voucher Hemat Rp 10.000',
                 'tipe_potongan'   => 'nominal',
                 'nilai_potongan'  => 10000,
@@ -30,10 +37,10 @@ class VoucherSeeder extends Seeder
             ]
         );
 
-        MitraVoucher::updateOrCreate(
+        MitraVoucher::firstOrCreate(
             ['kode_voucher' => 'FOODLINK20'],
             [
-                'mitra_id'        => 1,
+                'mitra_id'        => $mitraId,
                 'nama_voucher'    => 'Diskon 20%',
                 'tipe_potongan'   => 'persentase',
                 'nilai_potongan'  => 20,

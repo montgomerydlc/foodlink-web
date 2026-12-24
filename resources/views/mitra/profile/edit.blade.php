@@ -6,15 +6,6 @@
     <h1 class="mt-4">Edit Profil Usaha</h1>
     <p class="text-muted mb-4">Perbarui informasi usaha dan detail akun Anda.</p>
 
-    {{-- Tampilkan Pesan Sukses/Error --}}
-    @if (session('success'))
-        <div class="alert alert-success alert-dismissible fade show rounded-lg" role="alert">
-            <i class="fas fa-check-circle me-2"></i>
-            {{ session('success') }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-    @endif
-
     @if ($errors->any())
         <div class="alert alert-danger alert-dismissible fade show rounded-lg" role="alert">
             <strong>Oops! Ada kesalahan:</strong>
@@ -44,14 +35,14 @@
                             <label class="form-label d-block fw-bold">Logo Usaha</label>
                             <div class="mb-2">
                                 @if($mitra->logo_mitra)
-                                    <img src="{{ str_starts_with($mitra->logo_mitra, 'data:image') ? $mitra->logo_mitra : Storage::url($mitra->logo_mitra) }}" alt="Logo {{ $mitra->nama_mitra }}" class="img-thumbnail rounded-circle object-fit-cover shadow-sm" style="width: 120px; height: 120px;">
+                                    <img src="{{ $mitra->urlLogo() }}" alt="Logo {{ $mitra->nama_mitra }}" class="img-thumbnail rounded-circle object-fit-cover shadow-sm" style="width: 120px; height: 120px;">
                                 @else
                                     <div class="rounded-circle d-inline-flex align-items-center justify-content-center fw-bold text-white shadow-sm" style="width: 120px; height: 120px; background-color: var(--foodlink-primary); font-size: 2.5rem;">
                                         {{ substr($mitra->nama_mitra, 0, 1) }}
                                     </div>
                                 @endif
                             </div>
-                            <input class="form-control form-control-sm w-75 mx-auto @error('logo_mitra') is-invalid @enderror" type="file" id="logo_mitra" name="logo_mitra" accept="image/*">
+                            <input class="form-control form-control-sm w-75 mx-auto @error('logo_mitra') is-invalid @enderror" type="file" id="logo_mitra" name="logo_mitra" accept="image/jpeg,image/png">
                             <div class="form-text small">Rekomendasi rasio 1:1 (PNG, JPG, maksimal 2MB)</div>
                             @error('logo_mitra')
                                 <div class="invalid-feedback">{{ $message }}</div>
@@ -91,6 +82,19 @@
                             @error('alamat')
                                 <div class="invalid-feedback">{{ $message }}</div>
                             @enderror
+                        </div>
+
+                        {{-- Jam operasional, tampil di daftar toko aplikasi --}}
+                        <div class="row">
+                            @foreach (['jam_buka' => 'Jam Buka', 'jam_tutup' => 'Jam Tutup'] as $kolom => $label)
+                                <div class="col-6 mb-3">
+                                    <label for="{{ $kolom }}" class="form-label">{{ $label }}</label>
+                                    <input type="time" id="{{ $kolom }}" name="{{ $kolom }}" class="form-control @error($kolom) is-invalid @enderror" value="{{ old($kolom, $mitra->$kolom) }}">
+                                    @error($kolom)
+                                        <div class="invalid-feedback">{{ $message }}</div>
+                                    @enderror
+                                </div>
+                            @endforeach
                         </div>
 
                         {{-- Input Deskripsi --}}
