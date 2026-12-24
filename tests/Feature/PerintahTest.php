@@ -86,7 +86,8 @@ class PerintahTest extends TestCase
 
     public function test_migrasi_menyensor_kata_sandi_di_log_lama(): void
     {
-        $isi = ['username' => 'budi', 'password_hash' => 'KataSandiAsli', 'pengguna' => ['password_baru' => 'KataSandiAsli', 'umur' => 20]];
+        $obrolan = str_repeat('Resep nasi goreng. ', 40);
+        $isi = ['username' => 'budi', 'password_hash' => 'KataSandiAsli', 'pengguna' => ['password_baru' => 'KataSandiAsli', 'umur' => 20], 'history' => [['content' => $obrolan]]];
         AuditLog::create(['user_type' => 'Admin', 'action' => 'x', 'method' => 'PUT', 'route_url' => 'x', 'payload' => $isi, 'ip_address' => '1.1.1.1']);
 
         (require database_path('migrations/2026_12_24_000006_hapus_kata_sandi_dari_audit_logs.php'))->up();
@@ -94,16 +95,19 @@ class PerintahTest extends TestCase
         $log = AuditLog::first()->payload;
         $this->assertStringNotContainsString('KataSandiAsli', json_encode($log));
         $this->assertSame(['budi', 20], [$log['username'], $log['pengguna']['umur']]);
+        $this->assertSame($obrolan, $log['history'][0]['content'], 'Isi lama yang bukan rahasia tidak boleh ikut dipotong.');
     }
 
     public function test_migrasi_waktu_bisa_digeser_dan_dikembalikan(): void
     {
         $user = User::factory()->create();
-        DB::table('users')->update(['created_at' => '2026-08-01 20:30:00', 'email_verified_at' => null]);
+        // updated_at ditulis versi baru, yang sudah memakai WIB sebelum migrasinya dijalankan.
+        DB::table('users')->update(['created_at' => '2026-08-01 20:30:00', 'updated_at' => '2026-12-24 07:15:00', 'email_verified_at' => null]);
         $migrasi = require database_path('migrations/2026_12_24_000001_geser_waktu_sistem_ke_wib.php');
 
         $migrasi->up();
         $this->assertSame('2026-08-02 03:30:00', DB::table('users')->value('created_at'));
+        $this->assertSame('2026-12-24 07:15:00', DB::table('users')->value('updated_at'));
         $this->assertNull(DB::table('users')->value('email_verified_at'));
         $migrasi->down();
         $this->assertSame('2026-08-01 20:30:00', DB::table('users')->where('user_id', $user->user_id)->value('created_at'));

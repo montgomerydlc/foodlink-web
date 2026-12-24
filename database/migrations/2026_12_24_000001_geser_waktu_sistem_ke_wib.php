@@ -15,6 +15,12 @@ use Illuminate\Support\Facades\Schema;
  */
 return new class extends Migration
 {
+    /**
+     * Versi baru terpasang di server sebelum migrasi ini dijalankan (24 Des 2026, sekitar 07.07 WIB)
+     * dan langsung mencatat dalam WIB. Catatan UTC dari versi lama selalu lebih awal dari batas ini.
+     */
+    private const SUDAH_WIB_SEJAK = '2026-12-24 07:00:00';
+
     private const KOLOM = [
         'users' => ['email_verified_at', 'created_at', 'updated_at'],
         'password_reset_tokens' => ['created_at'],
@@ -42,7 +48,7 @@ return new class extends Migration
 
     public function up(): void
     {
-        $this->geser(7);
+        $this->geser(7, self::SUDAH_WIB_SEJAK);
     }
 
     public function down(): void
@@ -50,7 +56,7 @@ return new class extends Migration
         $this->geser(-7);
     }
 
-    private function geser(int $jam): void
+    private function geser(int $jam, ?string $sebelum = null): void
     {
         foreach (self::KOLOM as $tabel => $daftarKolom) {
             if (! Schema::hasTable($tabel)) {
@@ -60,7 +66,8 @@ return new class extends Migration
             $ubah = [];
             foreach ($daftarKolom as $kolom) {
                 if (Schema::hasColumn($tabel, $kolom)) {
-                    $ubah[$kolom] = DB::raw($this->tambahJam($kolom, $jam));
+                    $geser = $this->tambahJam($kolom, $jam);
+                    $ubah[$kolom] = DB::raw($sebelum ? "CASE WHEN {$kolom} < '{$sebelum}' THEN {$geser} ELSE {$kolom} END" : $geser);
                 }
             }
 

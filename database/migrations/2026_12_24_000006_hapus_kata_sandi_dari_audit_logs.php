@@ -20,7 +20,7 @@ return new class extends Migration
                         continue;
                     }
 
-                    $bersih = PenyensorData::sensor($asli);
+                    $bersih = PenyensorData::sensor($asli, ringkas: false);
                     if ($bersih !== $asli) {
                         DB::table('audit_logs')->where('id', $log->id)
                             ->update(['payload' => json_encode($bersih)]);
