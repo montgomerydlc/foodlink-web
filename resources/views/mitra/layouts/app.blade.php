@@ -317,6 +317,24 @@
                             </a>
                         </li>
 
+                        <div class="nav-section-header">Promosi & Analisis</div>
+
+                        <li class="nav-item">
+                            <a href="{{ route('mitra.insight') }}" class="nav-link {{ request()->routeIs('mitra.insight') ? 'active' : '' }}">
+                                <i class="fas fa-chart-line"></i> Insight & Saran AI
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a href="{{ route('mitra.slider.index') }}" class="nav-link {{ request()->routeIs('mitra.slider.*') ? 'active' : '' }}">
+                                <i class="fas fa-images"></i> Slider Beranda
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a href="{{ route('mitra.siaran.index') }}" class="nav-link {{ request()->routeIs('mitra.siaran.*') ? 'active' : '' }}">
+                                <i class="fas fa-bullhorn"></i> Notifikasi Pembeli
+                            </a>
+                        </li>
+
                         <div class="nav-section-header">Keuangan & Laporan</div>
 
                         <li class="nav-item">
@@ -432,6 +450,7 @@
 </script>
 
 <script src="{{ asset('js/konfirmasi.js') }}"></script>
+<script src="{{ asset('js/kecilkan-gambar.js') }}"></script>
 <script src="{{ asset('js/page-transitions.js') }}"></script>
 
 @yield('scripts')

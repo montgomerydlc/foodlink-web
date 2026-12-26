@@ -20,8 +20,8 @@ class HeaderKeamanan
         "font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com",
         // Foto produk dan logo berasal dari penyimpanan Supabase dan layanan avatar.
         "img-src 'self' data: blob: https:",
-        // Google Analytics mengirim datanya ke beberapa domain Google sekaligus.
-        "connect-src 'self' https://api.github.com https://*.google-analytics.com https://*.googletagmanager.com https://*.google.com https://*.google.co.id https://*.g.doubleclick.net https://vitals.vercel-insights.com",
+        // Google Analytics mengirim datanya ke beberapa domain Google sekaligus. Nominatim mencari alamat toko di peta.
+        "connect-src 'self' https://api.github.com https://nominatim.openstreetmap.org https://*.google-analytics.com https://*.googletagmanager.com https://*.google.com https://*.google.co.id https://*.g.doubleclick.net https://vitals.vercel-insights.com",
         "frame-src 'self' https://www.googletagmanager.com https://td.doubleclick.net",
         "object-src 'none'",
         "base-uri 'self'",
@@ -37,7 +37,7 @@ class HeaderKeamanan
             'X-Frame-Options' => 'SAMEORIGIN',
             'X-Content-Type-Options' => 'nosniff',
             'Referrer-Policy' => 'strict-origin-when-cross-origin',
-            'Permissions-Policy' => 'camera=(), microphone=(), geolocation=()',
+            'Permissions-Policy' => 'camera=(), microphone=(), geolocation=(self)',
         ]);
 
         // "npm run dev" memuat skrip dari server Vite, yang akan diblokir aturan ini.

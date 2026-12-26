@@ -47,6 +47,25 @@ class ProfilMitraTest extends TestCase
         $this->assertNull($this->mitra->fresh()->jam_tutup);
     }
 
+    public function test_lokasi_dan_foto_header_sampai_ke_halaman_toko_di_aplikasi(): void
+    {
+        $this->simpan(['latitude' => '-6.9175001', 'longitude' => '107.6191002', 'foto_header' => UploadedFile::fake()->image('toko.jpg')])->assertSessionHasNoErrors();
+        $lama = $this->mitra->fresh()->foto_header;
+        Storage::assertExists($lama);
+
+        $toko = $this->actingAs(User::factory()->create(), 'sanctum')->getJson("/api/mitra/{$this->mitra->mitra_id}")->assertOk()->json();
+        $this->assertSame([-6.9175001, 107.6191002], [$toko['latitude'], $toko['longitude']]);
+        $this->assertStringStartsWith('http', $toko['foto_header']);
+
+        // Peta yang gagal dimuat mengirim isian kosong. Titik yang sudah ada tidak boleh hilang.
+        $this->simpan(['latitude' => '', 'longitude' => '', 'foto_header' => UploadedFile::fake()->image('baru.jpg')])->assertSessionHasNoErrors();
+        $this->assertSame(-6.9175001, $this->mitra->fresh()->latitude);
+        Storage::assertMissing($lama);
+
+        $this->simpan(['latitude' => '-6.9', 'longitude' => ''])->assertSessionHasErrors('longitude');
+        $this->simpan(['latitude' => '51.5', 'longitude' => '0.1'])->assertSessionHasErrors(['latitude', 'longitude']);
+    }
+
     public function test_logo_lama_tidak_hilang_bila_logo_baru_gagal_disimpan(): void
     {
         $lama = UploadedFile::fake()->image('lama.png')->store('logo-lama');

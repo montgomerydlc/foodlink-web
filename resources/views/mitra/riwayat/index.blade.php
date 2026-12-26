@@ -6,7 +6,7 @@
 
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h2 class="h3 mb-0 text-gray-800">Riwayat Transaksi Masuk</h2>
-        <a href="{{ route('mitra.riwayat.export.excel') }}" class="btn btn-success shadow-sm">
+        <a href="{{ route('mitra.riwayat.export.excel') }}" class="btn btn-success shadow-sm" data-tanpa-loader>
             <i class="fas fa-file-excel fa-sm me-1"></i> Ekspor ke Excel
         </a>
     </div>

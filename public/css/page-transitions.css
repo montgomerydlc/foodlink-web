@@ -1,6 +1,8 @@
 /* --- Global Smooth Page Transitions Animations --- */
+/* Tanpa "forwards": nilai transform yang tertinggal setelah animasi selesai membuat semua modal
+   di dalam halaman tertutup lapisan gelapnya sendiri. */
 .page-transition-enter {
-    animation: pageFadeEnter 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    animation: pageFadeEnter 0.4s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .page-transition-exit {

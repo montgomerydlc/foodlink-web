@@ -5,8 +5,11 @@ namespace App\Http\Controllers\Mitra;
 use App\Http\Controllers\Controller;
 use App\Models\KategoriProduk;
 use App\Models\Produk;
+use App\Services\RekomendasiHargaService;
 use App\Support\GambarBase64;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -49,6 +52,24 @@ class ProdukController extends Controller
     {
         $kategoris = KategoriProduk::all();
         return view('mitra.produk.create', compact('kategoris'));
+    }
+
+    /** Saran harga selagi formulir diisi, jadi isiannya boleh belum lengkap. */
+    public function rekomendasiHarga(Request $request, RekomendasiHargaService $rekomendasi): JsonResponse
+    {
+        $data = $request->validate([
+            'kategori_id' => 'required|integer|exists:kategori_produk,kategori_id',
+            'harga_normal' => 'nullable|integer|min:0|max:50000000',
+            'waktu_kadaluarsa' => 'nullable|date',
+            'produk_id' => 'nullable|integer',
+        ]);
+
+        return response()->json($rekomendasi->untuk(
+            (int) $data['kategori_id'],
+            (int) ($data['harga_normal'] ?? 0),
+            isset($data['waktu_kadaluarsa']) ? Carbon::parse($data['waktu_kadaluarsa']) : null,
+            isset($data['produk_id']) ? (int) $data['produk_id'] : null,
+        ));
     }
 
     /** Aturan yang sama untuk menambah dan mengubah produk. */

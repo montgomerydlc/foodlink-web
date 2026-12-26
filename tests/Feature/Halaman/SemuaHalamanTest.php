@@ -39,7 +39,7 @@ class SemuaHalamanTest extends TestCase
 
         foreach ([
             '/admin/barter/' . $this->parameter['barterUser'], '/admin/barter?status=Diajukan', '/admin/mitra?cari=toko', '/admin/users?cari=budi',
-            '/admin/mitra/' . $this->mitra->mitra_id, '/admin/pemasukan?hal_penarikan=1',
+            '/admin/mitra/' . $this->mitra->mitra_id, '/admin/pemasukan?hal_penarikan=1', '/admin/laporan?status=Ditindak',
         ] as $alamat) {
             $this->periksa($alamat);
         }
@@ -49,7 +49,7 @@ class SemuaHalamanTest extends TestCase
     {
         $this->actingAs(Admin::factory()->create(), 'admin');
 
-        foreach (['dashboard', 'kategori-usaha', 'penyanggahan', 'mitra', 'barter', 'users'] as $menu) {
+        foreach (['dashboard', 'kategori-usaha', 'penyanggahan', 'mitra', 'barter', 'users', 'laporan', 'siaran'] as $menu) {
             $this->periksa("/admin/{$menu}");
         }
     }
@@ -60,6 +60,7 @@ class SemuaHalamanTest extends TestCase
         $this->periksaSemua('mitra/', ['rekening_bank' => $this->parameter['rekeningMitra'], 'id' => $this->mitra->mitra_id], [
             'mitra/login' => 302, 'mitra/register' => 302, 'mitra/akun-diblokir' => 302, 'mitra/forgot-password' => 302, 'mitra/reset-password/{token}' => 302,
             'mitra/rekening-bank/{rekening_bank}/edit' => 302, // disunting lewat jendela di halaman daftar
+            'mitra/produk/rekomendasi-harga' => 302, // data untuk formulir, tanpa kategori_id ditolak
             'mitra/riwayat-transaksi/export/excel' => 200, 'mitra/{id}/logo' => 404, 'mitra/profile/logo' => 404,
             'mitra/produk/{id}/image' => 302, // dialihkan ke penyimpanan berkas
         ], [
@@ -67,7 +68,7 @@ class SemuaHalamanTest extends TestCase
             'mitra/produk/{id}/image' => ['id' => $this->parameter['produk']],
         ]);
 
-        foreach (['/mitra/produk?cari=roti', '/mitra/riwayat-transaksi?cari=budi', '/mitra/pesanan?cari=budi'] as $alamat) {
+        foreach (['/mitra/produk?cari=roti', '/mitra/riwayat-transaksi?cari=budi', '/mitra/pesanan?cari=budi', '/mitra/insight?hari=90'] as $alamat) {
             $this->periksa($alamat);
         }
     }
@@ -96,7 +97,7 @@ class SemuaHalamanTest extends TestCase
     public function test_halaman_kosong_tetap_tampil(): void
     {
         $this->actingAs(Mitra::factory()->create(), 'mitra');
-        foreach (['dashboard', 'produk', 'barter', 'barter/inbox', 'pesanan', 'riwayat-transaksi', 'ulasan', 'voucher', 'voucher/create', 'pemasukan', 'rekening-bank'] as $menu) {
+        foreach (['dashboard', 'produk', 'barter', 'barter/inbox', 'pesanan', 'riwayat-transaksi', 'ulasan', 'voucher', 'voucher/create', 'pemasukan', 'rekening-bank', 'slider', 'slider/create', 'siaran', 'insight'] as $menu) {
             $this->periksa("/mitra/{$menu}");
         }
     }

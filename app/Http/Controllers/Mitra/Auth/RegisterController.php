@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\View\View;
 use Illuminate\Http\RedirectResponse;
 use App\Models\KategoriUsaha; // Pastikan ini sudah ada
+use App\Support\LokasiToko;
 
 class RegisterController extends Controller
 {
@@ -29,7 +30,7 @@ class RegisterController extends Controller
      */
     public function store(Request $request): RedirectResponse
     {
-        $request->validate([
+        $data = $request->validate([
             'nama_mitra' => ['required', 'string', 'max:255'],
             'email_bisnis' => ['required', 'string', 'email:rfc,filter', 'max:255', 'unique:mitra,email_bisnis'], // Lebih eksplisit unique:tabel,kolom
             'nomor_telepon' => ['required', 'string', 'max:20'],
@@ -39,7 +40,8 @@ class RegisterController extends Controller
             // --- 1. TAMBAHKAN VALIDASI KATEGORI ---
             'kategori_usaha_id' => ['required', 'integer', 'exists:kategori_usaha,kategori_usaha_id'],
             // ------------------------------------
-        ]);
+            ...LokasiToko::aturan(wajib: true),
+        ], LokasiToko::PESAN);
 
         $mitra = Mitra::create([
             'nama_mitra' => $request->nama_mitra,
@@ -51,6 +53,8 @@ class RegisterController extends Controller
             // --- 2. TAMBAHKAN PENYIMPANAN KATEGORI ---
             'kategori_usaha_id' => $request->kategori_usaha_id,
             // ----------------------------------------
+            'latitude' => $data['latitude'],
+            'longitude' => $data['longitude'],
             // Status Verifikasi otomatis 'Pending' (jika ada default di DB)
         ]);
 

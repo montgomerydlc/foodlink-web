@@ -90,4 +90,5 @@
             </a>
         </div>
     </form>
+    <script src="{{ asset('js/kecilkan-gambar.js') }}" defer></script>
 @endsection

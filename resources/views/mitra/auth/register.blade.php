@@ -68,6 +68,8 @@
             <label for="alamat">Alamat Lengkap</label>
         </div>
 
+        @include('partials.peta-lokasi', ['mitra' => null])
+
         {{-- Deskripsi --}}
         <div class="form-floating mb-4">
             <textarea class="form-control @error('deskripsi') is-invalid @enderror"

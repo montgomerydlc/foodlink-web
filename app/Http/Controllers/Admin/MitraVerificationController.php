@@ -6,10 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Models\AlasanBlokirOption;
 use App\Models\KategoriUsaha;
 use App\Models\Mitra;
+use App\Support\Berkas;
+use App\Support\LokasiToko;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Storage;
 
 class MitraVerificationController extends Controller
 {
@@ -58,7 +59,11 @@ class MitraVerificationController extends Controller
             'kategori_usaha_id' => 'required|integer|exists:kategori_usaha,kategori_usaha_id',
             'deskripsi' => 'nullable|string',
             'password_baru' => 'nullable|string|min:8|confirmed',
+            ...LokasiToko::aturan(),
         ]);
+        if (! isset($data['latitude'], $data['longitude'])) {
+            unset($data['latitude'], $data['longitude']);
+        }
 
         if (! empty($data['password_baru'])) {
             $mitra->password_hash = Hash::make($data['password_baru']);
@@ -93,11 +98,9 @@ class MitraVerificationController extends Controller
 
             $mitra->rekeningBanks()->delete();
             $mitra->delete();
-        });
 
-        if ($mitra->logo_mitra && ! str_starts_with($mitra->logo_mitra, 'data:image')) {
-            rescue(fn () => Storage::delete($mitra->logo_mitra));
-        }
+            collect([$mitra->logo_mitra, $mitra->foto_header])->each(Berkas::hapus(...));
+        });
 
         return redirect()->route('admin.mitra.index')->with('success', "Mitra {$nama} berhasil dihapus.");
     }

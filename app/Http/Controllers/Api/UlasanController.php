@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Transaksi;
 use App\Models\Ulasan;
 use App\Support\Waktu;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -19,7 +20,25 @@ class UlasanController extends Controller
      */
     public function index(int $id): JsonResponse
     {
-        $perBintang = Ulasan::where('mitra_id', $id)
+        return $this->ringkasan(Ulasan::where('mitra_id', $id));
+    }
+
+    /**
+     * Ulasan dari pesanan yang berisi produk ini. Pembeli mengulas pesanannya, bukan barangnya
+     * satu per satu.
+     * Endpoint: GET /api/produk/{id}/ulasan
+     */
+    public function produk(int $id): JsonResponse
+    {
+        return $this->ringkasan(Ulasan::whereHas(
+            'transaksi.detailTransaksi',
+            fn (Builder $detail) => $detail->where('produk_id', $id)
+        ));
+    }
+
+    private function ringkasan(Builder $ulasan): JsonResponse
+    {
+        $perBintang = $ulasan->clone()
             ->selectRaw('rating, COUNT(*) as jumlah')
             ->groupBy('rating')
             ->pluck('jumlah', 'rating');
@@ -27,7 +46,7 @@ class UlasanController extends Controller
         $jumlah = (int) $perBintang->sum();
         $total = $perBintang->map(fn ($banyak, $rating) => $banyak * $rating)->sum();
 
-        $daftar = Ulasan::where('mitra_id', $id)
+        $daftar = $ulasan
             ->with('user:user_id,nama_lengkap')
             ->latest('ulasan_id')
             ->paginate(20)

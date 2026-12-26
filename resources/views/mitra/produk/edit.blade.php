@@ -96,6 +96,8 @@
                         </div>
                     </div>
 
+                    @include('mitra.produk._rekomendasi-harga')
+
                     <div class="row">
                         {{-- Stok Awal --}}
                         <div class="col-md-6 mb-3">

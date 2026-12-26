@@ -21,9 +21,10 @@ class AsistenAiService
 
     /**
      * @param  array<int, array{role: string, content: string}>  $riwayat
+     * @param  ?string  $petunjuk  pengganti petunjuk umum, misalnya untuk halaman Insight mitra
      * @return string|null null bila AI tidak bisa menjawab
      */
-    public function jawab(string $pesan, array $riwayat, ?string $model = null): ?string
+    public function jawab(string $pesan, array $riwayat, ?string $model = null, ?string $petunjuk = null): ?string
     {
         $kunci = config('services.cosmosin.api_key');
         if (empty($kunci)) {
@@ -34,7 +35,7 @@ class AsistenAiService
 
         $bawaan = config('services.cosmosin.model');
         $isi = [
-            ['role' => 'system', 'content' => self::PETUNJUK],
+            ['role' => 'system', 'content' => $petunjuk ?? self::PETUNJUK],
             ...$riwayat,
             ['role' => 'user', 'content' => $pesan],
         ];

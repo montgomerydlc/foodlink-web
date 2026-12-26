@@ -12,7 +12,7 @@ use Illuminate\Contracts\Auth\CanResetPassword as CanResetPasswordContract;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
 use App\Notifications\MitraResetPasswordNotification;
-use Illuminate\Support\Facades\Storage;
+use App\Support\Berkas;
 
 class Mitra extends Authenticatable
 {
@@ -46,6 +46,14 @@ class Mitra extends Authenticatable
         'kategori_usaha_id', // <-- Tambahkan ini untuk relasi kategori usaha
         'saldo_pemasukan',
         'logo_mitra',
+        'latitude',
+        'longitude',
+        'foto_header',
+    ];
+
+    protected $casts = [
+        'latitude' => 'float',
+        'longitude' => 'float',
     ];
 
     /**
@@ -115,9 +123,24 @@ class Mitra extends Authenticatable
             return url('/mitra/' . $this->mitra_id . '/logo');
         }
 
-        $url = Storage::url($logo);
+        return Berkas::url($logo);
+    }
 
-        return str_starts_with($url, 'http') ? $url : url($url);
+    public function urlHeader(): ?string
+    {
+        return Berkas::url($this->foto_header);
+    }
+
+    public function punyaLokasi(): bool
+    {
+        return $this->latitude !== null && $this->longitude !== null;
+    }
+
+    /** Alamat Google Maps ke titik toko, atau ke teks alamatnya bila titiknya belum diatur. */
+    public function urlPeta(): string
+    {
+        return 'https://www.google.com/maps/search/?api=1&query='
+            . rawurlencode($this->punyaLokasi() ? "{$this->latitude},{$this->longitude}" : (string) $this->alamat);
     }
 
     // --- RELASI-RELASI YANG SUDAH ANDA BUAT ---

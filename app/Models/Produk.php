@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\WaktuWib;
+use App\Support\Berkas;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -85,9 +86,7 @@ class Produk extends Model
             return url('/mitra/produk/' . $this->produk_id . '/image');
         }
 
-        $url = Storage::url($foto);
-
-        return str_starts_with($url, 'http') ? $url : url($url);
+        return Berkas::url($foto);
     }
 
     /**

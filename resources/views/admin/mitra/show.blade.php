@@ -44,7 +44,18 @@
                 <dd class="col-sm-9">{{ $mitra->nomor_telepon }}</dd>
 
                 <dt class="col-sm-3 text-muted">Alamat</dt>
-                <dd class="col-sm-9" style="white-space: pre-wrap;">{{ $mitra->alamat }}</dd>
+                <dd class="col-sm-9">
+                    <span style="white-space: pre-wrap;">{{ $mitra->alamat }}</span>
+                    <a href="{{ $mitra->urlPeta() }}" target="_blank" rel="noopener" class="d-block small"><i class="fas fa-map-marker-alt me-1"></i>Buka di peta</a>
+                    @unless ($mitra->punyaLokasi())
+                        <small class="text-muted">Titik lokasinya belum ditandai, jadi toko ini tampil di urutan bawah pada daftar toko terdekat.</small>
+                    @endunless
+                </dd>
+
+                @if ($mitra->foto_header)
+                    <dt class="col-sm-3 text-muted">Foto Header</dt>
+                    <dd class="col-sm-9"><img src="{{ $mitra->urlHeader() }}" alt="Foto header {{ $mitra->nama_mitra }}" loading="lazy" class="rounded object-fit-cover" style="width: 100%; max-width: 420px; aspect-ratio: 16 / 9;"></dd>
+                @endif
 
                 <dt class="col-sm-3 text-muted">Deskripsi</dt>
                 <dd class="col-sm-9">{{ $mitra->deskripsi ?? '-' }}</dd>

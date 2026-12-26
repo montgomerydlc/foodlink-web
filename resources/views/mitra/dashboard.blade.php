@@ -5,6 +5,14 @@
 @section('content')
     <div class="container py-4">
 
+        @unless ($mitra->punyaLokasi())
+            <div class="alert alert-warning d-flex flex-wrap align-items-center gap-3">
+                <i class="fas fa-map-marker-alt fa-lg"></i>
+                <div class="flex-grow-1">Lokasi toko belum ditandai di peta. Pembeli melihat toko terdekat lebih dulu, jadi toko Anda sekarang ada di urutan bawah.</div>
+                <a href="{{ route('mitra.profile.edit') }}#lokasi" class="btn btn-sm btn-dark">Tandai Lokasi</a>
+            </div>
+        @endunless
+
         <div class="card border-0 shadow-sm mb-5">
         <div class="card-header bg-white py-3 border-bottom-0">
             <h5 class="fw-bold text-dark mb-0"><i class="fas fa-bell text-primary me-2"></i>Inbox Pengumuman</h5>
@@ -49,7 +57,8 @@
                     </span>
                 </div>
                 <h4 class="fw-bold mb-2">Ayo Tingkatkan Penjualan Anda</h4>
-                <p class="mb-0 text-white-50">Kelola toko Anda, tambah produk menarik, dan jangkau lebih banyak pelanggan hari ini.</p>
+                <p class="mb-3 text-white-50">Kelola toko Anda, tambah produk menarik, dan jangkau lebih banyak pelanggan hari ini.</p>
+                <a href="{{ route('mitra.insight') }}" class="btn btn-light btn-sm fw-semibold text-success"><i class="fas fa-chart-line me-2"></i>Lihat Insight dan Saran AI</a>
             </div>
             <div class="col-md-4 text-end d-none d-md-block">
                 <i class="fas fa-store text-white opacity-25" style="font-size: 6rem; transform: rotate(-10deg);"></i>

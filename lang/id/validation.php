@@ -215,6 +215,17 @@ return [
         'kode' => 'kode pengambilan',
         'rating' => 'rating',
         'komentar' => 'komentar',
+        'foto_header' => 'foto header',
+        'latitude' => 'lokasi toko',
+        'longitude' => 'lokasi toko',
+        'judul' => 'judul',
+        'isi' => 'isi',
+        'gambar' => 'gambar',
+        'urutan' => 'nomor urut',
+        'alasan' => 'alasan',
+        'keterangan' => 'keterangan',
+        'keputusan' => 'keputusan',
+        'catatan_admin' => 'catatan',
     ],
 
 ];

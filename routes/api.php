@@ -4,7 +4,9 @@ use Illuminate\Support\Facades\Route;
 
 // --- DAFTAR CONTROLLER ---
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\BerandaController;
 use App\Http\Controllers\Api\CronController;
+use App\Http\Controllers\Api\LaporanController;
 use App\Http\Controllers\Api\MidtransWebhookController;
 use App\Http\Controllers\Api\MitraController;
 use App\Http\Controllers\Api\ProdukController;
@@ -38,6 +40,11 @@ Route::get('/produk', [ProdukController::class, 'index']);
 
 // 3. Detail produk (Parameter dinamis ditaruh paling bawah agar tidak bentrok)
 Route::get('/produk/{produk}', [ProdukController::class, 'show']);
+Route::get('/produk/{id}/ulasan', [UlasanController::class, 'produk'])->whereNumber('id');
+
+// --- BERANDA APLIKASI ---
+Route::get('/slider', [BerandaController::class, 'slider']);
+Route::get('/notifikasi', [BerandaController::class, 'notifikasi']);
 
 // --- WEBHOOK MIDTRANS ---
 // Kedua alamat ini mengarah ke penerima yang sama, yang mengenali sendiri pesanan atau top-up.
@@ -62,8 +69,12 @@ Route::middleware(['auth:sanctum', 'user.active'])->group(function () {
     // --- Mitra / Toko ---
     // Mengambil daftar toko untuk ditampilkan di menu "Toko" Android
     Route::get('/mitra', [MitraController::class, 'index']);
+    Route::get('/mitra/{id}', [MitraController::class, 'show'])->whereNumber('id');
     Route::get('/mitra/{id}/produk', [ProdukController::class, 'getByMitra'])->whereNumber('id');
     Route::get('/mitra/{id}/ulasan', [UlasanController::class, 'index'])->whereNumber('id');
+
+    // --- Laporan toko dan produk ---
+    Route::post('/laporan', [LaporanController::class, 'store'])->middleware('throttle:laporan')->name('api.laporan.store');
 
     // --- Wallet / Dompet (Top Up Poin) ---
     Route::post('/wallet/topup', [WalletController::class, 'requestTopup'])->middleware('throttle:checkout')->name('api.wallet.topup');

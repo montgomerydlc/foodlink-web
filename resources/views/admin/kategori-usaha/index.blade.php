@@ -145,7 +145,9 @@
         // Saat tombol "Ya, Hapus" di modal diklik
         confirmDeleteButton.addEventListener('click', function () {
             if (formToSubmit) {
-                formToSubmit.submit();
+                // Klik kedua akan menghapus kategori yang sudah tidak ada.
+                confirmDeleteButton.disabled = true;
+                formToSubmit.requestSubmit();
             }
         });
 
@@ -153,6 +155,7 @@
         deleteModal.addEventListener('hidden.bs.modal', function () {
              kategoriNamaElement.textContent = "";
              formToSubmit = null;
+             confirmDeleteButton.disabled = false;
         });
     });
 </script>

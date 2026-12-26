@@ -969,7 +969,7 @@
                     <h5 class="h6 fw-bold mb-3">Legal</h5>
                     <ul class="list-unstyled small text-white-50 d-flex flex-column gap-2">
                         <li><a href="#" class="text-reset text-decoration-none">Syarat & Ketentuan</a></li>
-                        <li><a href="#" class="text-reset text-decoration-none">Kebijakan Privasi</a></li>
+                        <li><a href="{{ route('kebijakan-privasi') }}" class="text-reset text-decoration-none">Kebijakan Privasi</a></li>
                         <li><a href="#" class="text-reset text-decoration-none">Cookies</a></li>
                     </ul>
                 </div>

@@ -93,6 +93,8 @@
                             @enderror
                         </div>
 
+                        @include('partials.peta-lokasi')
+
                         <!-- Deskripsi -->
                         <div class="mb-3">
                             <label for="deskripsi" class="form-label">Deskripsi (Opsional)</label>

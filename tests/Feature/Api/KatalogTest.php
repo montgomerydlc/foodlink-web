@@ -5,14 +5,16 @@ namespace Tests\Feature\Api;
 use App\Models\Mitra;
 use App\Models\MitraVoucher;
 use App\Models\Produk;
+use App\Models\Ulasan;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
+use Tests\Bantuan\BuatPesanan;
 use Tests\TestCase;
 
 class KatalogTest extends TestCase
 {
-    use RefreshDatabase;
+    use BuatPesanan, RefreshDatabase;
 
     private function namaProduk(string $alamat): array
     {
@@ -95,6 +97,39 @@ class KatalogTest extends TestCase
         $this->assertSame([$berlaku->kode_voucher], array_column($daftar, 'kode_voucher'));
         $this->assertSame(5, $daftar[0]['sisa_kuota']);
         $this->assertIsString($daftar[0]['nilai_potongan'], 'Aplikasi yang sudah terpasang membacanya sebagai teks.');
+    }
+
+    public function test_jumlah_terjual_hanya_dari_pesanan_lunas(): void
+    {
+        $toko = Mitra::factory()->create(['latitude' => -6.9, 'longitude' => 107.6]);
+        [$roti, $kue] = Produk::factory(2)->stok(50)->create(['mitra_id' => $toko->mitra_id])->all();
+        $this->pesananPoin($roti, jumlah: 3);
+        $this->pesananPoin($kue, jumlah: 1);
+        $this->pesananMidtrans($roti, jumlah: 4); // belum dibayar
+        $batal = $this->pesananPoin($roti, jumlah: 2);
+        $this->layanan()->batalkanOlehMitra($batal->transaksi_id, $toko->mitra_id, 'Habis');
+
+        $this->getJson("/api/produk/{$roti->produk_id}")->assertOk()->assertJson(['terjual' => 3, 'latitude' => -6.9, 'longitude' => 107.6, 'kategori' => 'Roti & Kue']);
+        $this->assertSame([3, 1], collect($this->getJson('/api/produk')->json())->sortBy('produk_id')->pluck('terjual')->all());
+
+        Sanctum::actingAs(User::factory()->create());
+        $this->getJson("/api/mitra/{$toko->mitra_id}")->assertOk()->assertJson(['nama_mitra' => $toko->nama_mitra, 'terjual' => 4, 'latitude' => -6.9, 'kategori' => 'Restoran', 'foto_header' => null]);
+        $this->getJson('/api/mitra')->assertJsonPath('0.terjual', 4);
+        $this->getJson('/api/mitra/' . Mitra::factory()->diblokir()->create()->mitra_id)->assertNotFound();
+    }
+
+    public function test_ulasan_produk_diambil_dari_pesanan_yang_berisi_produk_itu(): void
+    {
+        [$roti, $kue] = Produk::factory(2)->stok(50)->create(['mitra_id' => Mitra::factory()->create()->mitra_id])->all();
+        foreach ([[$roti, 5, 'Rotinya enak'], [$roti, 4, null], [$kue, 1, 'Kuenya keras']] as [$produk, $rating, $komentar]) {
+            $pesanan = $this->pesananPoin($produk);
+            Ulasan::create($pesanan->only('transaksi_id', 'user_id', 'mitra_id') + compact('rating', 'komentar'));
+        }
+
+        $this->getJson("/api/produk/{$roti->produk_id}/ulasan")->assertOk()
+            ->assertJson(['rating' => 4.5, 'jumlah_ulasan' => 2])
+            ->assertJsonCount(2, 'ulasan.data')->assertJsonPath('ulasan.data.1.komentar', 'Rotinya enak');
+        $this->getJson('/api/produk/999/ulasan')->assertOk()->assertJson(['rating' => null, 'jumlah_ulasan' => 0]);
     }
 
     public function test_produk_yang_tidak_ada_dijawab_tanpa_nama_kelas(): void

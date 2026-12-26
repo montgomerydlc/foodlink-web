@@ -7,12 +7,15 @@ use App\Models\AlasanBlokirOption;
 use App\Models\AnggotaTim;
 use App\Models\AuditLog;
 use App\Models\Barter;
+use App\Models\Laporan;
 use App\Models\Mitra;
 use App\Models\MitraVoucher;
 use App\Models\PenarikanDana;
 use App\Models\PenyanggahanMitra;
 use App\Models\Produk;
 use App\Models\Setting;
+use App\Models\Siaran;
+use App\Models\Slider;
 use App\Models\Transaksi;
 use App\Models\Ulasan;
 use App\Models\User;
@@ -104,7 +107,25 @@ trait DataLengkap
         AuditLog::create(['user_type' => 'User', 'user_name' => "Budi {$p}", 'action' => "Aksi {$p}", 'method' => 'POST', 'route_url' => "http://x/{$p}", 'payload' => ['nama' => $p], 'ip_address' => '1.1.1.1']);
         DB::table('mitra_notifikasi')->insert(['mitra_id' => $this->mitra->mitra_id, 'judul' => "Judul {$p}", 'pesan' => "Pesan {$p}", 'is_read' => false, 'created_at' => now(), 'updated_at' => now()]);
 
+        $slider = $siaran = $laporan = null;
+        foreach ([Slider::DITOLAK, Slider::DISETUJUI, Slider::MENUNGGU] as $status) {
+            $keputusan = ['status' => $status, 'catatan_admin' => "Catatan {$p}", 'diputuskan_pada' => now()];
+            $slider = Slider::create($keputusan + ['mitra_id' => $this->mitra->mitra_id, 'judul' => "Slider {$p}", 'deskripsi' => "Isi {$p}", 'gambar' => 'slider/a.jpg']);
+            $siaran = Siaran::create($keputusan + ['mitra_id' => $this->mitra->mitra_id, 'judul' => "Siaran {$p}", 'isi' => "Isi {$p}", 'terbit_pada' => $status === Siaran::DISETUJUI ? now() : null]);
+        }
+        Slider::create(['judul' => "Resmi {$p}", 'deskripsi' => "Isi {$p}", 'gambar' => 'slider/b.jpg', 'status' => Slider::DISETUJUI, 'aktif' => false]);
+        Siaran::create(['admin_id' => $adminLain->admin_id, 'judul' => "Resmi {$p}", 'isi' => "Isi {$p}", 'status' => Siaran::DISETUJUI, 'terbit_pada' => now()]);
+        foreach (Laporan::STATUS as $status) {
+            foreach ([null, $produk, $produkLain] as $sasaran) {
+                $laporan = Laporan::create([
+                    'user_id' => $user->user_id, 'mitra_id' => $sasaran->mitra_id ?? $diblokir->mitra_id, 'produk_id' => $sasaran?->produk_id, 'nama_produk' => $sasaran?->nama_produk,
+                    'alasan' => 'lainnya', 'keterangan' => "Keluhan {$p}", 'status' => $status, 'catatan_admin' => "Catatan {$p}", 'admin_id' => $adminLain->admin_id, 'diputuskan_pada' => now(),
+                ]);
+            }
+        }
+
         $this->parameter = [
+            'slider' => $slider->slider_id, 'siaran' => $siaran->siaran_id, 'laporan' => $laporan->laporan_id,
             'admin' => $adminLain->admin_id, 'alasan_blokir' => $alasan->alasan_id, 'anggota_tim' => $tim->id,
             'kategori_usaha' => $this->mitra->kategori_usaha_id, 'mitra' => $diblokir->mitra_id, 'user' => $user->user_id,
             'sanggahan' => $sanggahan->sanggahan_id, 'urutan' => 0, 'produk' => $produk->produk_id, 'voucher' => $voucher->id,

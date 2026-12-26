@@ -55,6 +55,12 @@
             justify-content: space-between;
         }
 
+        /* Nama menu yang panjang turun baris sejajar teksnya, bukan di bawah ikon. */
+        .sidebar .nav-link > div {
+            display: flex;
+            align-items: center;
+        }
+
         .sidebar .nav-link:hover {
             color: var(--sidebar-text-hover);
             background: #f8fafc;
@@ -68,6 +74,7 @@
 
         .sidebar .nav-link i.icon-left {
             width: 24px;
+            flex-shrink: 0;
             font-size: 1.1rem;
             margin-right: 0.5rem;
             transition: color 0.25s ease;
@@ -246,6 +253,23 @@
                             </a>
                         </li>
 
+                        @php($superAdmin = auth('admin')->user()->role === 'SuperAdmin')
+                        @foreach ([
+                            ['laporan', 'fas fa-flag', 'Laporan Pembeli', true],
+                            ['siaran', 'fas fa-bullhorn', 'Notifikasi Pembeli', $superAdmin],
+                            ['slider', 'fas fa-images', 'Slider Beranda', $superAdmin],
+                        ] as [$menu, $ikon, $label, $bisaMemutuskan])
+                            @continue($menu === 'slider' && ! $superAdmin)
+                            <li class="nav-item">
+                                <a class="nav-link {{ request()->routeIs("admin.{$menu}.*") ? 'active' : '' }}" href="{{ route("admin.{$menu}.index") }}">
+                                    <div><i class="{{ $ikon }} icon-left"></i> {{ $label }}</div>
+                                    @if ($bisaMemutuskan && $menunggu?->$menu)
+                                        <span class="badge rounded-pill bg-danger" title="Menunggu keputusan">{{ $menunggu->$menu }}</span>
+                                    @endif
+                                </a>
+                            </li>
+                        @endforeach
+
                         <li class="nav-item">
                             <a class="nav-link {{ request()->routeIs('admin.barter.*') ? 'active' : '' }}"
                                href="{{ route('admin.barter.index') }}">
@@ -368,18 +392,16 @@
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script src="{{ asset('js/konfirmasi.js') }}"></script>
+    <script src="{{ asset('js/kecilkan-gambar.js') }}"></script>
     <script src="{{ asset('js/page-transitions.js') }}"></script>
 
     <script>
-        // Auto-hide alerts after 5 seconds
+        // Hanya kabar berhasil yang hilang sendiri setelah 5 detik. Pesan kesalahan perlu waktu untuk
+        // dibaca, dan kotak keterangan di halaman atau di dalam modal memang harus tetap ada.
         document.addEventListener('DOMContentLoaded', function() {
             setTimeout(function() {
-                const alerts = document.querySelectorAll('.alert');
-                alerts.forEach(function(alert) {
-                    if (alert.parentElement) {
-                        const bsAlert = new bootstrap.Alert(alert);
-                        bsAlert.close();
-                    }
+                document.querySelectorAll('#main-content .alert-custom-success').forEach(function(alert) {
+                    bootstrap.Alert.getOrCreateInstance(alert).close();
                 });
             }, 5000);
         });

@@ -2,6 +2,9 @@
 
 namespace App\Providers;
 
+use App\Models\Laporan;
+use App\Models\Siaran;
+use App\Models\Slider;
 use App\Services\MidtransService;
 use Closure;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -10,6 +13,7 @@ use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -39,6 +43,14 @@ class AppServiceProvider extends ServiceProvider
         DB::prohibitDestructiveCommands(! $this->databaseLokal());
 
         $this->aturPembatas();
+
+        // Jumlah yang menunggu keputusan, untuk angka di menu samping admin. Gagal menghitungnya
+        // tidak boleh membuat seluruh panel admin ikut gagal terbuka.
+        View::composer('admin.layouts.app', fn ($view) => $view->with('menunggu', rescue(fn () => DB::query()
+            ->selectSub(Laporan::menunggu()->selectRaw('count(*)'), 'laporan')
+            ->selectSub(Siaran::menunggu()->selectRaw('count(*)'), 'siaran')
+            ->selectSub(Slider::menunggu()->selectRaw('count(*)'), 'slider')
+            ->first())));
     }
 
     private function databaseLokal(): bool
@@ -80,6 +92,9 @@ class AppServiceProvider extends ServiceProvider
         // Kata sandi diminta ulang di sini, jadi pencuri token pun tidak bisa menebaknya terus-menerus.
         RateLimiter::for('ubah-akun', fn (Request $request) =>
             Limit::perMinute(10)->by($request->user()?->getAuthIdentifier() ?? $request->ip())->response($this->tolak()));
+
+        RateLimiter::for('laporan', fn (Request $request) =>
+            Limit::perHour(10)->by($request->user()?->getAuthIdentifier() ?? $request->ip())->response($this->tolak()));
 
         // Setiap checkout membuat tagihan di Midtrans.
         RateLimiter::for('checkout', fn (Request $request) =>

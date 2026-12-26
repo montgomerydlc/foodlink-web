@@ -31,6 +31,25 @@ return [
     // Batas isi daftar produk, toko, dan voucher yang dikirim ke aplikasi dalam satu permintaan.
     'maks_daftar' => 300,
 
+    // Pilihan saat pembeli melaporkan toko atau produk. Kuncinya juga dikenal aplikasi Android.
+    'alasan_laporan' => [
+        'tidak_layak' => 'Produk kedaluwarsa atau tidak layak konsumsi',
+        'tidak_sesuai' => 'Tidak sesuai foto atau deskripsi',
+        'tidak_bisa_diambil' => 'Toko tutup atau pesanan tidak bisa diambil',
+        'penipuan' => 'Dugaan penipuan',
+        'tidak_pantas' => 'Konten tidak pantas',
+        'lainnya' => 'Lainnya',
+    ],
+
+    // Isi beranda dan notifikasi aplikasi. Jawabannya disimpan sebentar di jaringan Vercel
+    // (cache_detik), jadi banyaknya ponsel yang memeriksa tidak membebani server.
+    'notifikasi' => [
+        'umur_hari' => 30,
+        'maks' => 30,
+        'cache_detik' => 300,
+    ],
+    'maks_slider' => 10,
+
     // Kunci untuk /api/cron/harian. Vercel mengirimnya otomatis bila env CRON_SECRET diisi.
     'cron_secret' => env('CRON_SECRET'),
 

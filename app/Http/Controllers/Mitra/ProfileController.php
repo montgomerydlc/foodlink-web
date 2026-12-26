@@ -7,7 +7,9 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use App\Models\KategoriUsaha; // <-- Pastikan ini ada
 use App\Models\Mitra;
+use App\Support\Berkas;
 use App\Support\GambarBase64;
+use App\Support\LokasiToko;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rules\Password; // <-- Rules password Laravel
@@ -43,6 +45,8 @@ class ProfileController extends Controller
             'jam_tutup' => ['nullable', 'required_with:jam_buka', 'date_format:H:i'],
             'kategori_usaha_id' => ['required', 'integer', 'exists:kategori_usaha,kategori_usaha_id'], // Wajib diisi mitra
             'logo_mitra' => ['nullable', 'image', 'mimes:jpeg,png,jpg', 'max:2048'], // Validasi file gambar logo
+            'foto_header' => ['nullable', 'image', 'mimes:jpeg,png,jpg,webp', 'max:2048'],
+            ...LokasiToko::aturan(),
 
             // Cara validasi password yang lebih benar:
             'current_password' => ['nullable', 'required_with:new_password', function ($attribute, $value, $fail) use ($mitra) {
@@ -64,6 +68,10 @@ class ProfileController extends Controller
         $mitra->jam_buka = $validated['jam_buka'] ?? null;
         $mitra->jam_tutup = $validated['jam_tutup'] ?? null;
         $mitra->kategori_usaha_id = $validated['kategori_usaha_id'];
+        // Titik yang sudah ada tidak hilang hanya karena petanya gagal dimuat di browser mitra.
+        if (isset($validated['latitude'], $validated['longitude'])) {
+            $mitra->fill(['latitude' => $validated['latitude'], 'longitude' => $validated['longitude']]);
+        }
 
         // Proses unggah Logo Mitra jika ada
         $logoLama = null;
@@ -71,6 +79,12 @@ class ProfileController extends Controller
             $logoLama = $mitra->logo_mitra;
             // Simpan gambar menggunakan disk default (S3 jika diset di env)
             $mitra->logo_mitra = $request->file('logo_mitra')->store('mitra/logo');
+        }
+
+        $headerLama = null;
+        if ($request->hasFile('foto_header')) {
+            $headerLama = $mitra->foto_header;
+            $mitra->foto_header = $request->file('foto_header')->store('mitra/header');
         }
 
         // Update password hanya jika new_password diisi DAN validasi current_password lolos
@@ -84,10 +98,9 @@ class ProfileController extends Controller
 
         $mitra->save();
 
-        // Logo lama baru dihapus setelah penggantinya tersimpan. Yang berupa base64 tidak punya berkas.
-        if ($logoLama && ! str_starts_with($logoLama, 'data:image')) {
-            rescue(fn () => Storage::delete($logoLama));
-        }
+        // Berkas lama baru dihapus setelah penggantinya tersimpan.
+        Berkas::hapus($logoLama);
+        Berkas::hapus($headerLama);
 
         return back()->with('success', 'Profil berhasil diperbarui!');
     }

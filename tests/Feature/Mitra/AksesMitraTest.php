@@ -17,7 +17,7 @@ class AksesMitraTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const FITUR = ['produk', 'produk/create', 'barter', 'barter/inbox', 'voucher', 'pesanan', 'riwayat-transaksi', 'pemasukan', 'rekening-bank', 'ulasan'];
+    private const FITUR = ['produk', 'produk/create', 'barter', 'barter/inbox', 'voucher', 'pesanan', 'riwayat-transaksi', 'pemasukan', 'rekening-bank', 'ulasan', 'insight', 'slider', 'siaran'];
 
     #[DataProvider('belumDisetujui')]
     public function test_fitur_berjualan_tertutup_sebelum_disetujui(string $status): void
@@ -60,14 +60,18 @@ class AksesMitraTest extends TestCase
     public function test_daftar_masuk_dan_ingat_saya(): void
     {
         $kategori = KategoriUsaha::create(['nama_kategori' => 'Kafe']);
-        $this->post('/mitra/register', [
+        $isian = [
             'nama_mitra' => 'Kafe Baru', 'email_bisnis' => 'kafe@contoh.com', 'nomor_telepon' => '0812', 'alamat' => 'Bandung',
             'kategori_usaha_id' => $kategori->kategori_usaha_id, 'password' => 'rahasia-123', 'password_confirmation' => 'rahasia-123',
             'status_verifikasi' => 'Verified', 'saldo_pemasukan' => 999999,
-        ])->assertRedirect(route('mitra.dashboard'));
+        ];
+        $this->post('/mitra/register', $isian)->assertSessionHasErrors('latitude')->assertSessionDoesntHaveErrors('longitude');
+        // Lintang dan bujur yang tertukar jatuh di luar Indonesia.
+        $this->post('/mitra/register', $isian + ['latitude' => '107.6191', 'longitude' => '-6.9175'])->assertSessionHasErrors(['latitude', 'longitude']);
+        $this->post('/mitra/register', $isian + ['latitude' => '-6.9175', 'longitude' => '107.6191'])->assertRedirect(route('mitra.dashboard'));
 
         $mitra = Mitra::where('email_bisnis', 'kafe@contoh.com')->firstOrFail();
-        $this->assertSame(['Pending', 0], [$mitra->status_verifikasi, (int) $mitra->saldo_pemasukan]);
+        $this->assertSame(['Pending', 0, -6.9175, 107.6191], [$mitra->status_verifikasi, (int) $mitra->saldo_pemasukan, $mitra->latitude, $mitra->longitude]);
 
         $this->post('/mitra/logout');
         $this->post('/mitra/login', ['email_bisnis' => 'kafe@contoh.com', 'password' => 'rahasia-123', 'remember' => 'on'])->assertRedirect(route('mitra.dashboard'));

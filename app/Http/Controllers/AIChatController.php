@@ -7,6 +7,7 @@ use App\Models\AiChatSession;
 use App\Models\Mitra;
 use App\Models\User;
 use App\Services\AsistenAiService;
+use App\Services\InsightMitraService;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -112,17 +113,24 @@ class AIChatController extends Controller
         return response()->json(['success' => true, 'limit' => $this->sisaJatah($request, $this->pengguna($request))]);
     }
 
-    public function chat(Request $request, AsistenAiService $asisten): JsonResponse
+    public function chat(Request $request, AsistenAiService $asisten, InsightMitraService $insight): JsonResponse
     {
         $data = $request->validate([
             'message' => 'required|string|max:1000',
             'session_id' => 'nullable|integer',
             'history' => 'nullable|array',
             'model' => ['nullable', 'string', 'in:' . implode(',', AsistenAiService::MODEL)],
+            // Dari halaman Insight: asisten ikut membaca data toko mitra yang sedang masuk.
+            'konteks' => 'nullable|in:insight',
         ]);
 
         $pengguna = $this->pengguna($request);
         $pesan = $data['message'];
+
+        // Sesi mitra habis selagi halaman Insight terbuka: jangan dijawab umum seolah hasil analisis tokonya.
+        if (! $pengguna && isset($data['konteks'])) {
+            throw new AuthenticationException();
+        }
 
         if (! $pengguna && mb_strlen($pesan) > self::MAKS_KARAKTER_TAMU) {
             return $this->tolak('Tanpa login, satu pesan maksimal ' . self::MAKS_KARAKTER_TAMU . ' karakter. Silakan login untuk mengirim pesan lebih panjang.', 422);
@@ -136,7 +144,10 @@ class AIChatController extends Controller
         $riwayat = $data['history'] ?? $this->percakapanTersimpan($sesi);
 
         // Tamu selalu memakai model bawaan.
-        $jawaban = $asisten->jawab($pesan, $this->riwayat($riwayat), $pengguna ? ($data['model'] ?? null) : null);
+        $petunjuk = isset($data['konteks']) && $pengguna instanceof Mitra && $pengguna->bolehBerjualan()
+            ? $insight->petunjukAi($pengguna)
+            : null;
+        $jawaban = $asisten->jawab($pesan, $this->riwayat($riwayat), $pengguna ? ($data['model'] ?? null) : null, $petunjuk);
 
         if ($jawaban === null) {
             $this->kembalikanJatah($request, $pengguna);

@@ -114,6 +114,8 @@
                         </div>
                     </div>
 
+                    @include('mitra.produk._rekomendasi-harga', ['produk' => null])
+
                     <h6 class="mb-3 text-secondary">Pengaturan Waktu</h6>
                     <div class="row">
                         {{-- Tanggal Kadaluarsa --}}
@@ -174,7 +176,7 @@
                         <input type="file" id="foto_produk" name="foto_produk"
                             class="form-control @error('foto_produk') is-invalid @enderror"
                             accept="image/jpeg,image/png">
-                        <div class="form-text">Pilih gambar terbaik untuk produk Anda. (Maks 2MB)</div>
+                        <div class="form-text">Pilih gambar terbaik untuk produk Anda, JPG atau PNG. Foto yang besar dikecilkan otomatis.</div>
                         @error('foto_produk')
                             <div class="invalid-feedback">{{ $message }}</div>
                         @enderror

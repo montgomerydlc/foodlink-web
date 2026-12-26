@@ -13,12 +13,15 @@ use App\Http\Controllers\Admin\UserManagementController;
 use App\Http\Controllers\Admin\PengaturanController;
 use App\Http\Controllers\Mitra\BlokirController;
 use App\Http\Controllers\Admin\PenyanggahanController;
+use App\Http\Controllers\Admin\LaporanController;
+use App\Http\Controllers\Admin\SiaranController;
 
 // --- CONTROLLER SUPER ADMIN (KHUSUS) ---
 use App\Http\Controllers\SuperAdmin\PemasukanController as SuperPemasukanController;
 use App\Http\Controllers\SuperAdmin\RekeningBankController as SuperRekeningController;
 use App\Http\Controllers\SuperAdmin\ReviewPenarikanController;
 use App\Http\Controllers\SuperAdmin\AuditLogController;
+use App\Http\Controllers\SuperAdmin\SliderController as SuperSliderController;
 
 // --- CONTROLLER MITRA ---
 use App\Http\Controllers\Mitra\Auth\RegisterController;
@@ -33,6 +36,9 @@ use App\Http\Controllers\Mitra\RekeningBankController as MitraRekeningController
 use App\Http\Controllers\Mitra\ForgotPasswordController; // <-- Jangan lupa ini
 use App\Http\Controllers\Mitra\VoucherController;
 use App\Http\Controllers\Mitra\UlasanController;
+use App\Http\Controllers\Mitra\InsightController;
+use App\Http\Controllers\Mitra\SliderController as MitraSliderController;
+use App\Http\Controllers\Mitra\SiaranController as MitraSiaranController;
 
 // --- CONTROLLER UMUM ---
 use App\Http\Controllers\WelcomeController;
@@ -48,6 +54,7 @@ use App\Http\Controllers\User\Auth\LupaSandiController;
 |--------------------------------------------------------------------------
 */
 Route::get('/', [WelcomeController::class, 'index'])->name('welcome');
+Route::view('/kebijakan-privasi', 'kebijakan-privasi')->name('kebijakan-privasi');
 
 // Rute Publik untuk Gambar
 Route::get('mitra/{id}/logo', [\App\Http\Controllers\Mitra\ProfileController::class, 'publicLogo'])->whereNumber('id')->name('mitra.logo.public');
@@ -125,6 +132,14 @@ Route::prefix('admin')->name('admin.')->group(function () {
             // Anggota Tim (Dinamic Section Home)
             Route::resource('anggota-tim', \App\Http\Controllers\SuperAdmin\AnggotaTimController::class)->except(['show']);
 
+            // Slider beranda aplikasi, termasuk persetujuan slider dari mitra
+            Route::resource('slider', SuperSliderController::class)->except(['show']);
+            Route::patch('slider/{slider}/putuskan', [SuperSliderController::class, 'putuskan'])->name('slider.putuskan');
+
+            // Persetujuan notifikasi dari mitra
+            Route::patch('siaran/{siaran}/putuskan', [SiaranController::class, 'putuskan'])->name('siaran.putuskan');
+            Route::delete('siaran/{siaran}', [SiaranController::class, 'destroy'])->name('siaran.destroy');
+
             // Log Aktivitas / Audit Trail
             Route::get('audit-logs', [AuditLogController::class, 'index'])->name('audit-logs.index');
         });
@@ -134,6 +149,14 @@ Route::prefix('admin')->name('admin.')->group(function () {
 
             // Kategori Usaha (Saya gabungkan di sini agar tidak duplikat)
             Route::resource('kategori-usaha', KategoriUsahaController::class)->except(['show']);
+
+            // Laporan pembeli tentang toko dan produk
+            Route::get('laporan', [LaporanController::class, 'index'])->name('laporan.index');
+            Route::put('laporan/{laporan}', [LaporanController::class, 'update'])->name('laporan.update');
+
+            // Notifikasi ke ponsel pembeli
+            Route::get('siaran', [SiaranController::class, 'index'])->name('siaran.index');
+            Route::post('siaran', [SiaranController::class, 'store'])->name('siaran.store');
 
             // Penyanggahan
             Route::get('/penyanggahan', [PenyanggahanController::class, 'index'])->name('penyanggahan.index');
@@ -216,7 +239,15 @@ Route::prefix('mitra')->name('mitra.')->group(function () {
         // 3. Fitur berjualan: hanya untuk mitra yang sudah diverifikasi admin
         Route::middleware('mitra.verified')->group(function () {
 
+            // Insight penjualan dan saran
+            Route::get('insight', InsightController::class)->name('insight');
+
+            // Slider beranda dan notifikasi, tampil ke pembeli setelah disetujui SuperAdmin
+            Route::resource('slider', MitraSliderController::class)->except(['show']);
+            Route::resource('siaran', MitraSiaranController::class)->only(['index', 'store', 'destroy']);
+
             // Manajemen Produk
+            Route::get('produk/rekomendasi-harga', [ProdukController::class, 'rekomendasiHarga'])->name('produk.rekomendasi-harga');
             Route::resource('produk', ProdukController::class)->except(['show']);
             Route::patch('produk/{produk}/publish', [ProdukController::class, 'publish'])->name('produk.publish');
             Route::patch('produk/{produk}/unpublish', [ProdukController::class, 'unpublish'])->name('produk.unpublish');

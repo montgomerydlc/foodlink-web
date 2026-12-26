@@ -42,6 +42,12 @@ return [
         'is_production' => filter_var(env('MIDTRANS_IS_PRODUCTION', true), FILTER_VALIDATE_BOOL),
     ],
 
+    // Notifikasi yang langsung muncul di ponsel. Isinya berkas JSON "service account" dari
+    // Firebase, boleh apa adanya atau dalam base64. Kosong berarti ponsel memeriksa sendiri berkala.
+    'firebase' => [
+        'credentials' => env('FIREBASE_CREDENTIALS'),
+    ],
+
     'cosmosin' => [
         'api_key' => env('COSMOS_API_KEY', env('COSMOSHUB_API_KEY')),
         'base_url' => env('COSMOS_BASE_URL', env('COSMOSHUB_BASE_URL', 'https://api.cosmosin.io/v1')),

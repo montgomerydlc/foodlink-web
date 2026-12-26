@@ -49,6 +49,19 @@
                             @enderror
                         </div>
 
+                        {{-- Foto header, tampil di bagian atas halaman toko pada aplikasi --}}
+                        <div class="mb-4 text-center">
+                            <label for="foto_header" class="form-label d-block fw-bold">Foto Header Toko</label>
+                            @if ($mitra->foto_header)
+                                <img src="{{ $mitra->urlHeader() }}" alt="Foto header {{ $mitra->nama_mitra }}" class="img-thumbnail object-fit-cover mb-2" style="width: 100%; max-width: 420px; aspect-ratio: 16 / 9;">
+                            @endif
+                            <input class="form-control form-control-sm w-75 mx-auto @error('foto_header') is-invalid @enderror" type="file" id="foto_header" name="foto_header" accept="image/jpeg,image/png,image/webp">
+                            <div class="form-text small">Suasana toko atau makanan andalan, rasio 16:9 (PNG, JPG, WEBP, maksimal 2MB)</div>
+                            @error('foto_header')
+                                <div class="invalid-feedback">{{ $message }}</div>
+                            @enderror
+                        </div>
+
                         <hr class="mb-4 opacity-75">
 
                         {{-- Input Nama Usaha --}}
@@ -83,6 +96,8 @@
                                 <div class="invalid-feedback">{{ $message }}</div>
                             @enderror
                         </div>
+
+                        @include('partials.peta-lokasi')
 
                         {{-- Jam operasional, tampil di daftar toko aplikasi --}}
                         <div class="row">
